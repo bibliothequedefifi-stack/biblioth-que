@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#25344f">
+  <meta name="color-scheme" content="light dark">
+  <title>Gestion Stock BD & Bibliothèque</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
+    .logo-wrap { margin: 0 0 10px; text-align: center; }
+    .logo-fifi { max-width: 100%; max-height: 130px; height: auto; }
+    h2 { text-align: center; color: #2c3e50; margin-bottom: 15px; }
+    #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-bottom: 15px; background: #000; }
+    
+    /* Navigation par onglets (4 onglets) */
+    .tabs { display: flex; gap: 6px; margin-bottom: 15px; flex-wrap: wrap; }
+    .tab { flex: 1; min-width: 110px; padding: 10px 6px; text-align: center; background: #e0e0e0; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.9em; transition: 0.2s; }
+    .tab.active { background: #2c3e50; color: white; }
+    
+    .card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    label { display: block; margin-top: 10px; font-size: 0.9em; font-weight: bold; }
+    input, select, textarea { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 1em; font-family: inherit; }
+    button.action-btn { width: 100%; padding: 12px; margin-top: 15px; background: #27ae60; color: white; border: none; border-radius: 6px; font-size: 1.05em; font-weight: bold; cursor: pointer; }
+    button.action-btn:disabled { background: #95a5a6; }
+    #status { margin-top: 15px; padding: 10px; border-radius: 6px; text-align: center; font-weight: bold; display: none; }
+    .hidden { display: none !important; }
+    .info-note { font-size: 0.85em; color: #666; margin-top: 8px; font-style: italic; }
+
+    /* Aperçu couverture */
+    .preview-box { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px; background: #f8f9fa; border-radius: 6px; border: 1px dashed #ccc; }
+    .preview-box img { width: 55px; height: 75px; object-fit: cover; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+
+    /* Styles Mon Stock */
+    .stats-bar { display: flex; justify-content: space-between; background: #ecf0f1; padding: 10px; border-radius: 6px; margin-bottom: 12px; font-size: 0.9em; font-weight: bold; }
+    .stat-item span { display: block; font-size: 1.2em; color: #2c3e50; }
+    .stat-prete span { color: #e67e22; }
+    
+    .filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .filters-row { display: flex; gap: 8px; }
+    .filters input { flex: 2; margin-top: 0; }
+    .filters select { flex: 1; margin-top: 0; }
+    .btn-refresh { background: #34495e; color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; margin-bottom: 12px; }
+    
+    .bd-list { display: flex; flex-direction: column; gap: 10px; max-height: 600px; overflow-y: auto; }
+    .bd-item { display: flex; gap: 12px; border: 1px solid #e0e0e0; border-left: 5px solid #27ae60; border-radius: 6px; padding: 10px; background: #fafafa; align-items: flex-start; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; }
+    .bd-item:hover { box-shadow: 0 3px 8px rgba(0,0,0,0.12); transform: translateY(-1px); }
+    .bd-item.prete { border-left-color: #e67e22; background: #fffaf3; }
+    .bd-cover { width: 65px; height: 90px; object-fit: cover; border-radius: 4px; flex-shrink: 0; background: #e9ecef; box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+    .bd-cover-placeholder { width: 65px; height: 90px; border-radius: 4px; flex-shrink: 0; background: #e9ecef; display: flex; align-items: center; justify-content: center; font-size: 1.8em; color: #adb5bd; }
+    .bd-info { flex: 1; min-width: 0; }
+    .bd-title { font-weight: bold; font-size: 1.05em; color: #2c3e50; margin-bottom: 3px; }
+    .bd-serie { font-size: 0.85em; color: #2980b9; font-weight: bold; margin-bottom: 4px; }
+    .bd-meta { font-size: 0.85em; color: #555; }
+    .bd-zone-pill { display: inline-block; background: #e8f4f8; color: #1f618d; border: 1px solid #aed6f1; padding: 2px 7px; border-radius: 4px; font-size: 0.8em; font-weight: bold; margin-top: 4px; }
+    
+    /* Zone commentaire */
+    .comment-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ddd; }
+    .comment-display { font-size: 0.85em; color: #444; background: #f1f3f5; padding: 6px 8px; border-radius: 4px; margin-bottom: 5px; font-style: italic; }
+    .comment-edit-row { display: flex; gap: 5px; margin-top: 4px; }
+    .comment-edit-row input { padding: 6px 8px; font-size: 0.85em; margin-top: 0; }
+    .btn-save-comment { background: #27ae60; color: white; border: none; border-radius: 4px; padding: 6px 10px; font-size: 0.82em; font-weight: bold; cursor: pointer; white-space: nowrap; }
+    .btn-edit-toggle { background: none; border: none; color: #2980b9; font-size: 0.8em; cursor: pointer; padding: 0; text-decoration: underline; }
+
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.78em; font-weight: bold; margin-top: 6px; }
+    .badge-stock { background: #d4edda; color: #155724; }
+    .badge-prete { background: #fdebd0; color: #b9770e; }
+    .quick-action { margin-top: 8px; padding: 6px 10px; font-size: 0.82em; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; background: #2980b9; color: white; }
+
+    /* =====================================================================
+       STYLES MA BIBLIOTHÈQUE (PHOTO + ZONES CLIQUABLES + CLIGNOTEMENT)
+       ===================================================================== */
+    .biblio-wrapper { width: 100%; border-radius: 8px; overflow-x: auto; overflow-y: hidden; border: 2px solid #2c3e50; background: #fff; -webkit-overflow-scrolling: touch; margin-top: 10px; -webkit-overflow-scrolling: touch; }
+    .biblio-svg { display: block; width: 100%; height: auto; background: #fff; touch-action: manipulation; }
+    .biblio-svg .frame { fill: #fff; stroke: #111; stroke-width: 2.5; stroke-linejoin: miter; }
+    .biblio-svg .cell { fill: #fff; stroke: #111; stroke-width: 1.8; cursor: pointer; transition: fill 0.15s ease; }
+    .biblio-svg .cell:hover { fill: #dbeafe; }
+    .biblio-svg .cell.selected { fill: #a9dfbf; stroke: #1e8449; stroke-width: 3; }
+    .biblio-svg .module-title { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 32px; font-weight: 700; fill: #111; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    .biblio-svg .cell-text { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 16px; font-weight: 500; fill: #111; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    .biblio-svg .cell-text-sm { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13.5px; font-weight: 500; fill: #111; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+
+    @keyframes blinkZone {
+      0%, 100% { fill: #fadbd8; stroke: #f1c40f; stroke-width: 2.5; }
+      50% { fill: #e74c3c; stroke: #111; stroke-width: 4; }
+    }
+    .biblio-svg .cell.blinking { animation: blinkZone 0.7s infinite; }
+
+    .biblio-nav { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+    .biblio-chip { flex: 1; min-width: 44px; padding: 12px 6px; border: 2px solid #2c3e50; background: #fff; color: #2c3e50; border-radius: 8px; font-weight: bold; font-size: 1em; cursor: pointer; }
+    .biblio-chip.active { background: #2c3e50; color: #fff; }
+    .biblio-chip.wide { flex: 2.2; font-size: 0.85em; }
+    .biblio-chip .n { display: block; font-size: 0.68em; font-weight: normal; opacity: 0.8; }
+    .biblio-hint { font-size: 0.85em; color: #555; margin: 8px 0 0; }
+    .biblio-svg .mod-overlay { fill: rgba(41,128,185,0.07); stroke: #2980b9; stroke-width: 3; stroke-dasharray: 10 6; cursor: pointer; }
+    .biblio-svg .mod-overlay:hover, .biblio-svg .mod-overlay:active { fill: rgba(41,128,185,0.28); }
+    .biblio-svg .mod-letter { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 190px; font-weight: 800; fill: rgba(44,62,80,0.55); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    .biblio-svg .mod-count { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 42px; font-weight: 700; fill: #1b4f72; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    #biblio-svg.full { min-width: 1150px; }
+    #biblio-svg #mod-overlays { display: none; }
+    #biblio-svg.overview #mod-overlays { display: inline; }
+    #biblio-svg.overview .cell { pointer-events: none; }
+    #biblio-svg.overview .cell-text, #biblio-svg.overview .cell-text-sm, #biblio-svg.overview .module-title { display: none; }
+    .biblio-banner { background: #eaf2f8; border: 1px solid #aed6f1; padding: 10px; border-radius: 6px; margin-bottom: 10px; font-size: 0.9em; display: flex; justify-content: space-between; align-items: center; }
+    .zone-stock-panel { margin-top: 15px; border-top: 2px solid #2c3e50; padding-top: 12px; }
+    .valeurs-info { font-size: 0.85em; color: #555; margin: 4px 0 8px; }
+    .valeurs-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .valeur-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 10px 12px; border: 2px solid #2980b9; background: #fff; color: #1b4f72; border-radius: 22px; font-size: 0.92em; cursor: pointer; text-align: left; }
+    .valeur-chip:active { background: #d6eaf8; }
+    .valeur-chip .vtxt { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .valeur-chip .vn { background: #2980b9; color: #fff; border-radius: 12px; padding: 1px 8px; font-size: 0.8em; font-weight: bold; flex-shrink: 0; }
+    .valeur-active { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #d6eaf8; border: 2px solid #2980b9; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+    .valeur-active button { background: #2980b9; color: #fff; border: none; border-radius: 8px; padding: 8px 12px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
+    .groupe-titre { background: #2c3e50; color: #fff; padding: 8px 12px; border-radius: 8px; font-weight: bold; margin: 14px 0 6px; position: sticky; top: 0; z-index: 5; }
+    .mini-bd-row { display: flex; justify-content: space-between; align-items: center; padding: 10px; margin-bottom: 8px; border: 2px solid #d5d8dc; border-radius: 10px; background: #fff; font-size: 0.9em; cursor: pointer; }
+    .mini-bd-row:active, .mini-bd-row:hover { background: #eaf2f8; border-color: #2980b9; }
+    .mini-bd-edit { color: #2980b9; font-size: 1.2em; margin-left: 8px; }
+    .bd-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; display: flex; align-items: flex-end; justify-content: center; }
+    .bd-modal-box { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 16px; box-sizing: border-box; }
+    .bd-modal-box label { display: block; font-size: 0.82em; font-weight: bold; color: #2c3e50; margin: 10px 0 3px; }
+    .bd-modal-box input, .bd-modal-box select { width: 100%; padding: 10px; font-size: 1em; border: 1px solid #bbb; border-radius: 6px; box-sizing: border-box; }
+    .mv-box { background: #f4f8fb; border: 2px solid #2980b9; border-radius: 12px; padding: 12px; margin: 10px 0 14px; }
+    .mv-title { font-weight: bold; color: #1b4f72; margin-bottom: 4px; }
+    .mv-etat { font-size: 0.88em; margin-bottom: 10px; }
+    .mv-switch { position: relative; display: flex; height: 50px; border-radius: 25px; background: #d5d8dc; user-select: none; overflow: hidden; }
+    .mv-knob { position: absolute; top: 3px; bottom: 3px; width: calc(50% - 3px); left: 3px; border-radius: 22px; background: #27ae60; transition: left 0.22s ease, background 0.22s ease; }
+    .mv-opt { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #555; cursor: pointer; transition: color 0.2s; }
+    .mv-opt.on { color: #fff; }
+    .bd-modal-btns { display: flex; gap: 8px; margin-top: 16px; }
+    .bd-modal-btns button { flex: 1; padding: 13px 6px; border: none; border-radius: 8px; font-weight: bold; font-size: 0.95em; color: #fff; cursor: pointer; }
+    .mini-bd-left { display: flex; align-items: center; gap: 10px; }
+    .mini-bd-left img { width: 36px; height: 50px; object-fit: cover; border-radius: 3px; }
+
+    /* =====================================================================
+       THÈME v19 : palette, mode sombre, barre du bas, cartes, bibliothèque
+       ===================================================================== */
+    :root {
+      --bg: #f3f1ec; --surface: #ffffff; --surface2: #f6f4ef; --text: #2a2f3a; --muted: #6b7280; --border: #e3dfd6;
+      --primary: #25344f; --accent: #d9822b; --blue: #2f6fb0; --green: #2e9e6b; --orange: #e0872e; --red: #d64545;
+      --hero: linear-gradient(180deg, #8fcdfb 0%, #e3f3ff 100%);
+      --shadow: 0 2px 10px rgba(30, 40, 60, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12161f; --surface: #1b212e; --surface2: #232b3b; --text: #e8eaf0; --muted: #9aa3b5; --border: #2e3750;
+        --primary: #3a5a9b; --accent: #f0a050; --blue: #5b9be0; --green: #3dbb82; --orange: #f0a050; --red: #e86a6a;
+        --hero: linear-gradient(180deg, #2b4a7c 0%, #1b2a47 100%);
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+      }
+      [style*="color:#2c3e50"], [style*="color: #2c3e50"] { color: var(--text) !important; }
+      [style*="color:#666"], [style*="color:#777"], [style*="color:#888"] { color: var(--muted) !important; }
+      .biblio-banner { background: #1d3550; border-color: #2f5a85; color: var(--text); }
+      .mv-box { background: #1a2a3d; }
+      .mv-title, .valeur-chip, .valeurs-info { color: #9ec7f0; }
+    }
+
+    body { background: var(--bg); color: var(--text); padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+    .card { background: var(--surface); box-shadow: var(--shadow); border-radius: 16px; padding: 16px; animation: fadeUp 0.28s ease; }
+    h2, .stat-item span { color: var(--text); }
+    input, select, textarea { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+    button { transition: transform 0.1s ease, filter 0.15s ease; }
+    button:active { transform: scale(0.97); }
+    button.action-btn { background: var(--green); border-radius: 12px; }
+    .btn-refresh { background: var(--primary); border-radius: 10px; }
+    .info-note, .biblio-hint { color: var(--muted); }
+    .preview-box { background: var(--surface2); border-color: var(--border); }
+
+    /* En-tête */
+    .logo-wrap { background: none; border-radius: 0; padding: 0; margin: 0 0 12px; overflow: visible; box-shadow: none; }
+    .logo-fifi { display: block; margin: 0 auto; max-width: 78%; max-height: 90px; width: auto; }
+
+    /* Barre d'onglets fixe en bas */
+    .tabs { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 650px; z-index: 500; margin: 0; gap: 0; flex-wrap: nowrap;
+            background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.1);
+            padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-sizing: border-box; border-radius: 18px 18px 0 0; }
+    .tab { flex: 1; min-width: 0; background: transparent; color: var(--muted); border-radius: 12px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.7em; font-weight: 600; position: relative; }
+    .tab .ti { font-size: 1.55em; line-height: 1.1; }
+    .tab.active { background: transparent; color: var(--accent); }
+    .tab.active::before { content: ""; position: absolute; top: -7px; left: 28%; right: 28%; height: 3px; border-radius: 0 0 4px 4px; background: var(--accent); }
+    .tab.active .ti { transform: translateY(-1px) scale(1.08); }
+
+    /* Message (toast) */
+    #status { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 626px; margin: 0 auto; z-index: 3000; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); border-radius: 12px; animation: slideDown 0.25s ease; }
+
+    /* Mon Stock : statistiques, filtres */
+    .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: transparent; padding: 0; }
+    .stat-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 6px; text-align: center; font-size: 0.78em; color: var(--muted); }
+    .stat-item span { font-size: 1.6em; font-weight: 800; }
+    .stat-prete span { color: var(--orange); }
+    .search-row { display: flex; gap: 8px; }
+    .search-row input { flex: 1; margin-top: 0; }
+    .btn-filtres { flex: none; background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; font-weight: 600; cursor: pointer; }
+    .btn-filtres.actif { border-color: var(--accent); }
+    .btn-filtres.actif::after { content: " ●"; color: var(--accent); font-size: 0.7em; }
+    #filtres-avances { display: flex; flex-direction: column; gap: 8px; }
+    #filtres-avances.hidden { display: none !important; }
+    .bd-list { max-height: none; overflow: visible; gap: 12px; }
+
+    /* Cartes BD */
+    .bd-card { position: relative; display: flex; gap: 12px; padding: 12px; padding-right: 44px; background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--green); border-radius: 14px; box-shadow: var(--shadow); cursor: pointer; align-items: flex-start; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+    .bd-card:active { transform: scale(0.99); }
+    .bd-card.menu-ouvert { z-index: 30; }
+    .bd-card.prete { border-left-color: var(--orange); }
+    .bd-card .bd-cover, .bd-card .bd-cover-placeholder { width: 62px; height: 88px; border-radius: 8px; flex-shrink: 0; object-fit: cover; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+    .bd-cover-placeholder { display: flex; align-items: center; justify-content: center; color: #fff !important; font-weight: 800; font-size: 1.5em; letter-spacing: 1px; }
+    .bd-card .bd-info { flex: 1; min-width: 0; }
+    .bd-card .bd-serie { font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.04em; color: var(--blue); font-weight: 700; margin: 0 0 2px; }
+    .bd-card .bd-title { font-size: 1.02em; font-weight: 700; color: var(--text); margin: 0 0 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .bd-card .bd-meta { font-size: 0.82em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bd-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+    .bd-badges .badge { margin-top: 0; }
+    .badge-stock { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+    .badge-prete { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+    .bd-zone-pill { margin-top: 0; background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue); border: none; border-radius: 12px; padding: 3px 9px; }
+    .comment-box { margin-top: 6px; padding-top: 0; border-top: none; }
+    .comment-box:empty, .comment-box > div:empty { display: none; }
+    .comment-display { background: var(--surface2); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .card-menu-btn { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.5em; line-height: 1; cursor: pointer; }
+    .card-menu-btn:active { background: var(--surface2); }
+    .card-menu { position: absolute; top: 42px; right: 8px; z-index: 20; min-width: 200px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25); padding: 6px; animation: fadeUp 0.15s ease; }
+    .card-menu.hidden { display: none !important; }
+    .card-menu button { display: block; width: 100%; text-align: left; background: transparent; border: none; color: var(--text); padding: 12px; border-radius: 8px; font-size: 0.92em; cursor: pointer; }
+    .card-menu button:active { background: var(--surface2); }
+    .groupe-titre { background: var(--primary); border-radius: 10px; }
+
+    /* Fenêtre modifier / prêt */
+    .bd-modal { animation: fadeIn 0.2s ease; }
+    .bd-modal-box { background: var(--surface); color: var(--text); animation: slideUp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .bd-modal-box label { color: var(--muted); }
+    .bd-modal-box input, .bd-modal-box select { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .mv-box { border-radius: 14px; }
+    .mv-switch { background: var(--surface2); border: 1px solid var(--border); }
+    .mv-opt { color: var(--muted); }
+    .mini-bd-row { background: var(--surface); border-color: var(--border); }
+    .mini-bd-row:active, .mini-bd-row:hover { background: var(--surface2); }
+    .valeur-chip { background: var(--surface); }
+    .valeur-active { background: var(--surface2); color: var(--text); }
+
+    /* Ma Bibliothèque : barre sur une ligne, couleurs par colonne */
+    .biblio-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+    .biblio-nav::-webkit-scrollbar { display: none; }
+    .biblio-chip { --c: var(--primary); flex: 1 0 auto; min-width: 38px; padding: 9px 7px; border: 2px solid var(--c); color: var(--c); background: var(--surface); border-radius: 12px; white-space: nowrap; }
+    .biblio-chip.active { background: var(--c); color: #fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--c) 45%, transparent); }
+    .biblio-chip.wide { flex: 1.5 0 auto; font-size: 0.78em; padding: 9px 6px; }
+    .biblio-hint:empty { display: none; }
+    .biblio-wrapper { border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+    .biblio-svg { background: #faf8f3; }
+    #module-A, .mod-overlay[data-m="A"], .mod-letter[data-m="A"], .mod-count[data-m="A"] { --mc: #3b82c4; }
+    #module-B, .mod-overlay[data-m="B"], .mod-letter[data-m="B"], .mod-count[data-m="B"] { --mc: #2e9e6b; }
+    #module-C, .mod-overlay[data-m="C"], .mod-letter[data-m="C"], .mod-count[data-m="C"] { --mc: #8e5bb5; }
+    #module-D, .mod-overlay[data-m="D"], .mod-letter[data-m="D"], .mod-count[data-m="D"] { --mc: #d9822b; }
+    #module-E, .mod-overlay[data-m="E"], .mod-letter[data-m="E"], .mod-count[data-m="E"] { --mc: #c0504d; }
+    .biblio-svg .cell { fill: color-mix(in srgb, var(--mc, #888) 8%, #fff); stroke: color-mix(in srgb, var(--mc, #444) 55%, #222); }
+    .biblio-svg .cell:hover { fill: color-mix(in srgb, var(--mc, #888) 24%, #fff); }
+    .biblio-svg .cell.occupied { fill: color-mix(in srgb, var(--mc, #888) 38%, #fff); stroke: var(--mc, #333); stroke-width: 2.4; }
+    .biblio-svg .cell.selected { fill: #a9dfbf; stroke: #1e8449; stroke-width: 3; }
+    .biblio-svg .module-title { fill: var(--mc, #111); }
+    .biblio-svg .mod-overlay { fill: color-mix(in srgb, var(--mc) 12%, transparent); stroke: var(--mc); stroke-dasharray: none; stroke-width: 4; }
+    .biblio-svg .mod-overlay:hover, .biblio-svg .mod-overlay:active { fill: color-mix(in srgb, var(--mc) 30%, transparent); }
+    .biblio-svg .mod-letter { fill: var(--mc); opacity: 0.85; }
+    .biblio-svg .mod-count { fill: var(--mc); }
+    .biblio-svg .cell-count { pointer-events: none; }
+    .biblio-svg .cell-count circle { fill: var(--mc, #333); stroke: #fff; stroke-width: 2; }
+    .biblio-svg .cell-count text { fill: #fff; font: 700 11px "Helvetica Neue", Arial, sans-serif; text-anchor: middle; dominant-baseline: central; }
+    #biblio-svg.overview .cell-count { display: none; }
+    .zone-stock-panel { border-top-color: var(--primary); }
+
+    /* Animations */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes slideDown { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+
+
+  <div id="reader"></div>
+
+  <!-- 4 ONGLETS -->
+  <div class="tabs">
+    <button class="tab active" id="tab-ajout" onclick="switchTab('ajout')"><span class="ti">➕</span><span>Ajouter</span></button>
+    <button class="tab" id="tab-pret" onclick="switchTab('pret')"><span class="ti">🔄</span><span>Prêts</span></button>
+    <button class="tab" id="tab-stock" onclick="switchTab('stock')"><span class="ti">📖</span><span>Mon stock</span></button>
+    <button class="tab" id="tab-biblio" onclick="switchTab('biblio')"><span class="ti">🗄️</span><span>Bibliothèque</span></button>
+  </div>
+
+  <!-- ONGLET 1 : AJOUT AU STOCK -->
+  <div id="form-ajout" class="card">
+    <label>Code-barres (ISBN)</label>
+    <input type="text" id="isbn" placeholder="Scannez ou tapez l'ISBN..." onchange="rechercherBD(this.value)">
+
+    <div id="preview-container" class="preview-box hidden">
+      <img id="preview-img" src="" alt="Couverture">
+      <div style="font-size: 0.85em; color: #27ae60; font-weight: bold;">✅ Couverture récupérée automatiquement</div>
+    </div>
+    <input type="hidden" id="couverture-url">
+
+    <label>Titre de l'album</label>
+    <input type="text" id="titre" placeholder="Titre automatique ou manuel">
+
+    <label>Auteur(s)</label>
+    <input type="text" id="auteur" placeholder="Scénariste / Dessinateur">
+
+    <label>Éditeur</label>
+    <input type="text" id="editeur" placeholder="Ex: Dupuis, Dargaud...">
+
+    <label>N° de Série / Tome (Saisie manuelle)</label>
+    <input type="text" id="serie" placeholder="Ex: Tome 4 - Astérix">
+
+    <label>Zone dans la bibliothèque (Colonne L)</label>
+    <select id="zone-ajout">
+      <option value="">-- Choisir une zone (ou cliquer sur Ma Bibliothèque) --</option>
+    </select>
+
+    <label>Commentaire (Optionnel)</label>
+    <input type="text" id="commentaire-ajout" placeholder="Ex: Édition originale, dédicacé, état...">
+
+    <button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button>
+  </div>
+
+  <!-- ONGLET 2 : PRÊTS (SORTIE / ENTRÉE) -->
+  <div id="form-pret" class="card hidden">
+    <label>Code-barres (ISBN) de la BD</label>
+    <input type="text" id="isbn-pret" placeholder="Scannez ou saisissez l'ISBN...">
+
+    <label>Type de mouvement</label>
+    <div class="mv-switch">
+      <div class="mv-knob" id="pt-knob"></div>
+      <div class="mv-opt" id="pt-opt-entree" onclick="choisirTypePret('entree')">📥 Entrée</div>
+      <div class="mv-opt" id="pt-opt-sortie" onclick="choisirTypePret('sortie')">📤 Sortie</div>
+    </div>
+    <input type="hidden" id="type-mouvement" value="sortie">
+
+    <div id="bloc-emprunteur">
+      <label>Nom de l'emprunteur</label>
+      <input type="text" id="emprunteur" placeholder="À qui prêtez-vous cette BD ?">
+    </div>
+
+    <label id="label-date">Date de sortie</label>
+    <input type="date" id="date-mouvement">
+
+    <p class="info-note">Le mouvement met à jour le stock et s'archive dans l'onglet « Historique_Prets ».</p>
+
+    <button class="action-btn" id="btn-pret" style="background: #2980b9;" onclick="envoyerMouvement()">Valider le mouvement</button>
+  </div>
+
+  <!-- ONGLET 3 : VISUALISATION DU STOCK -->
+  <div id="view-stock" class="card hidden">
+    <div class="stats-bar">
+      <div class="stat-item">Total BD <span id="stat-total">-</span></div>
+      <div class="stat-item">En stock <span id="stat-dispo">-</span></div>
+      <div class="stat-item stat-prete">Prêtées <span id="stat-prete">-</span></div>
+    </div>
+
+    <button class="btn-refresh" onclick="chargerStock()">🔄 Actualiser la liste depuis Google Sheets</button>
+
+    <div class="filters">
+      <div class="search-row">
+        <input type="text" id="search-stock" placeholder="🔍 Rechercher titre, série, auteur, éditeur, zone..." oninput="rechercheSaisie()">
+        <button id="btn-filtres" class="btn-filtres" onclick="basculerFiltres()">⚙️ Filtres</button>
+      </div>
+      <div id="filtres-avances" class="hidden">
+      <div class="filters-row">
+        <select id="search-scope" onchange="changerScope()">
+          <option value="tous">Chercher dans : Tout</option>
+          <option value="titre">Chercher dans : Titre / série</option>
+          <option value="auteur">Chercher dans : Auteur</option>
+          <option value="editeur">Chercher dans : Éditeur</option>
+          <option value="commentaire">Chercher dans : Commentaire</option>
+        </select>
+      </div>
+      <div class="filters-row">
+        <select id="filter-statut" onchange="filtrerStock()">
+          <option value="tous">Statut : Tous</option>
+          <option value="En stock">En stock</option>
+          <option value="Prêté">Prêtées</option>
+          <option value="avec_commentaire">Avec commentaire</option>
+        </select>
+        <select id="sort-stock" onchange="filtrerStock()">
+          <option value="recent">Tri : Plus récents</option>
+          <option value="titre">Tri : Titre (A-Z)</option>
+          <option value="auteur">Tri : Auteur (A-Z)</option>
+          <option value="editeur">Tri : Éditeur (A-Z)</option>
+          <option value="commentaire">Tri : Commentaire (A-Z)</option>
+          <option value="zone">Tri : Zone (A-Z)</option>
+        </select>
+      </div>
+      </div>
+    </div>
+
+    <p class="info-note" style="margin-bottom:8px;">💡 Touchez une carte pour la localiser dans la bibliothèque, ou <strong>⋯</strong> pour modifier / prêter.</p>
+
+    <div id="valeurs-scope" class="hidden"></div>
+
+    <div id="liste-bd" class="bd-list">
+      <p style="text-align:center; color:#777;">Cliquez sur Actualiser ou ouvrez cet onglet pour charger vos BD...</p>
+    </div>
+  </div>
+
+  <!-- ONGLET 4 : MA BIBLIOTHÈQUE (PHOTO INTERACTIVE + ZONES CLIQUABLES) -->
+  <div id="view-biblio" class="card hidden">
+    <div id="biblio-highlight-banner" class="biblio-banner hidden">
+      <span id="biblio-highlight-text">📍 Localisation en cours...</span>
+      <button onclick="arreterClignotement()" style="background:#e74c3c; color:white; border:none; border-radius:4px; padding:4px 8px; cursor:pointer; font-weight:bold;">Arrêter</button>
+    </div>
+
+    <p style="font-size:0.88em; color:#555; margin-top:0;">
+      Touchez une colonne pour l'agrandir, puis une case pour voir les BD rangées à cet endroit.
+    </p>
+
+    <!-- Conteneur de la photo + Grille SVG interactive -->
+    <div id="biblio-nav" class="biblio-nav"></div>
+    <p id="biblio-hint" class="biblio-hint"></p>
+    <div class="biblio-wrapper">
+      <svg id="biblio-svg" class="biblio-svg" viewBox="0 0 1860 760" xmlns="http://www.w3.org/2000/svg">
+  
+  <g id="module-A" data-module="A">
+    <text class="module-title" x="320.0" y="38">A</text>
+    <rect class="frame" x="60" y="72" width="520" height="14" />
+    <rect class="frame" x="70" y="86" width="500" height="500" />
+    <rect class="frame" x="25" y="586" width="545" height="14" />
+    <rect class="frame" x="70" y="600" width="500" height="120" />
+    <rect class="frame" x="70" y="720" width="500" height="10" />
+    <rect class="cell" id="rect-zone-A1" data-zone="A1" onclick="cliquerZoneBiblio('A1')" data-module="A" data-label="1" x="70.0" y="86.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="122.5" y="136.0">1</text>
+    <rect class="cell" id="rect-zone-A9" data-zone="A9" onclick="cliquerZoneBiblio('A9')" data-module="A" data-label="9" x="70.0" y="186.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="122.5" y="236.0">9</text>
+    <rect class="cell" id="rect-zone-A13_L" data-zone="A13_L" onclick="cliquerZoneBiblio('A13_L')" data-module="A" data-label="13" x="70.0" y="286.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="122.5" y="336.0">13</text>
+    <rect class="cell" id="rect-zone-A17" data-zone="A17" onclick="cliquerZoneBiblio('A17')" data-module="A" data-label="17" x="70.0" y="386.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="122.5" y="436.0">17</text>
+    <rect class="cell" id="rect-zone-A19" data-zone="A19" onclick="cliquerZoneBiblio('A19')" data-module="A" data-label="19" x="70.0" y="486.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="122.5" y="536.0">19</text>
+    <rect class="cell" id="rect-zone-A2" data-zone="A2" onclick="cliquerZoneBiblio('A2')" data-module="A" data-label="2" x="175.0" y="86.0" width="45.0" height="50.0" />
+    <text class="cell-text-sm" x="197.5" y="111.0">2</text>
+    <rect class="cell" id="rect-zone-A6" data-zone="A6" onclick="cliquerZoneBiblio('A6')" data-module="A" data-label="6" x="175.0" y="136.0" width="45.0" height="50.0" />
+    <text class="cell-text-sm" x="197.5" y="161.0">6</text>
+    <rect class="cell" id="rect-zone-A10" data-zone="A10" onclick="cliquerZoneBiblio('A10')" data-module="A" data-label="10" x="175.0" y="186.0" width="45.0" height="100.0" />
+    <text class="cell-text-sm" x="197.5" y="236.0">10</text>
+    <rect class="cell" id="rect-zone-A12" data-zone="A12" onclick="cliquerZoneBiblio('A12')" data-module="A" data-label="12" x="175.0" y="286.0" width="45.0" height="50.0" />
+    <text class="cell-text-sm" x="197.5" y="311.0">12</text>
+    <rect class="cell" id="rect-zone-A14" data-zone="A14" onclick="cliquerZoneBiblio('A14')" data-module="A" data-label="14" x="175.0" y="336.0" width="45.0" height="50.0" />
+    <text class="cell-text-sm" x="197.5" y="361.0">14</text>
+    <rect class="cell" id="rect-zone-A16" data-zone="A16" onclick="cliquerZoneBiblio('A16')" data-module="A" data-label="16" x="175.0" y="386.0" width="45.0" height="50.0" />
+    <text class="cell-text-sm" x="197.5" y="411.0">16</text>
+    <rect class="cell" id="rect-zone-A18" data-zone="A18" onclick="cliquerZoneBiblio('A18')" data-module="A" data-label="18" x="175.0" y="436.0" width="45.0" height="75.0" />
+    <text class="cell-text-sm" x="197.5" y="473.5">18</text>
+    <rect class="cell" id="rect-zone-A20" data-zone="A20" onclick="cliquerZoneBiblio('A20')" data-module="A" data-label="20" x="175.0" y="511.0" width="45.0" height="75.0" />
+    <text class="cell-text-sm" x="197.5" y="548.5">20</text>
+    <rect class="cell" id="rect-zone-A3" data-zone="A3" onclick="cliquerZoneBiblio('A3')" data-module="A" data-label="3" x="220.0" y="86.0" width="116.7" height="100.0" />
+    <text class="cell-text" x="278.3" y="136.0">3</text>
+    <rect class="cell" id="rect-zone-A4" data-zone="A4" onclick="cliquerZoneBiblio('A4')" data-module="A" data-label="4" x="336.7" y="86.0" width="116.7" height="100.0" />
+    <text class="cell-text" x="395.0" y="136.0">4</text>
+    <rect class="cell" id="rect-zone-A5" data-zone="A5" onclick="cliquerZoneBiblio('A5')" data-module="A" data-label="5" x="453.3" y="86.0" width="116.7" height="100.0" />
+    <text class="cell-text" x="511.7" y="136.0">5</text>
+    <rect class="cell" id="rect-zone-A7" data-zone="A7" onclick="cliquerZoneBiblio('A7')" data-module="A" data-label="7" x="220.0" y="186.0" width="175.0" height="100.0" />
+    <text class="cell-text" x="307.5" y="236.0">7</text>
+    <rect class="cell" id="rect-zone-A8" data-zone="A8" onclick="cliquerZoneBiblio('A8')" data-module="A" data-label="8" x="395.0" y="186.0" width="175.0" height="100.0" />
+    <text class="cell-text" x="482.5" y="236.0">8</text>
+    <rect class="cell" id="rect-zone-A11" data-zone="A11" onclick="cliquerZoneBiblio('A11')" data-module="A" data-label="11" x="220.0" y="286.0" width="350.0" height="60.0" />
+    <text class="cell-text" x="395.0" y="316.0">11</text>
+    <rect class="cell" id="rect-zone-A13" data-zone="A13" onclick="cliquerZoneBiblio('A13')" data-module="A" data-label="13" x="220.0" y="346.0" width="350.0" height="60.0" />
+    <text class="cell-text" x="395.0" y="376.0">13</text>
+    <rect class="cell" id="rect-zone-A15" data-zone="A15" onclick="cliquerZoneBiblio('A15')" data-module="A" data-label="15" x="220.0" y="406.0" width="350.0" height="180.0" />
+    <text class="cell-text" x="395.0" y="496.0">15</text>
+    <rect class="cell" id="rect-zone-A21" data-zone="A21" onclick="cliquerZoneBiblio('A21')" data-module="A" data-label="21" x="70.0" y="600.0" width="85.0" height="120.0" />
+    <text class="cell-text" x="112.5" y="660.0">21</text>
+    <rect class="cell" id="rect-zone-A22" data-zone="A22" onclick="cliquerZoneBiblio('A22')" data-module="A" data-label="22" x="155.0" y="600.0" width="85.0" height="120.0" />
+    <text class="cell-text" x="197.5" y="660.0">22</text>
+    <rect class="cell" id="rect-zone-A23" data-zone="A23" onclick="cliquerZoneBiblio('A23')" data-module="A" data-label="23" x="240.0" y="600.0" width="110.0" height="120.0" />
+    <text class="cell-text" x="295.0" y="660.0">23</text>
+    <rect class="cell" id="rect-zone-A24" data-zone="A24" onclick="cliquerZoneBiblio('A24')" data-module="A" data-label="24" x="350.0" y="600.0" width="110.0" height="120.0" />
+    <text class="cell-text" x="405.0" y="660.0">24</text>
+    <rect class="cell" id="rect-zone-A25" data-zone="A25" onclick="cliquerZoneBiblio('A25')" data-module="A" data-label="25" x="460.0" y="600.0" width="110.0" height="120.0" />
+    <text class="cell-text" x="515.0" y="660.0">25</text>
+  </g>
+
+  <g id="module-B" data-module="B">
+    <text class="module-title" x="795.0" y="38">B</text>
+    <rect class="frame" x="577" y="72" width="436" height="14" />
+    <rect class="frame" x="585" y="86" width="420" height="500" />
+    <rect class="frame" x="581" y="586" width="428" height="14" />
+    <rect class="frame" x="585" y="600" width="420" height="120" />
+    <rect class="frame" x="585" y="720" width="420" height="10" />
+    <rect class="cell" id="rect-zone-B1" data-zone="B1" onclick="cliquerZoneBiblio('B1')" data-module="B" data-label="1" x="585.0" y="86.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="637.5" y="136.0">1</text>
+    <rect class="cell" id="rect-zone-B2" data-zone="B2" onclick="cliquerZoneBiblio('B2')" data-module="B" data-label="2" x="690.0" y="86.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="742.5" y="136.0">2</text>
+    <rect class="cell" id="rect-zone-B3" data-zone="B3" onclick="cliquerZoneBiblio('B3')" data-module="B" data-label="3" x="795.0" y="86.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="847.5" y="136.0">3</text>
+    <rect class="cell" id="rect-zone-B4" data-zone="B4" onclick="cliquerZoneBiblio('B4')" data-module="B" data-label="4" x="900.0" y="86.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="952.5" y="136.0">4</text>
+    <rect class="cell" id="rect-zone-B5" data-zone="B5" onclick="cliquerZoneBiblio('B5')" data-module="B" data-label="5" x="585.0" y="186.0" width="126.0" height="100.0" />
+    <text class="cell-text" x="648.0" y="236.0">5</text>
+    <rect class="cell" id="rect-zone-B6" data-zone="B6" onclick="cliquerZoneBiblio('B6')" data-module="B" data-label="6" x="711.0" y="186.0" width="84.0" height="100.0" />
+    <text class="cell-text" x="753.0" y="236.0">6</text>
+    <rect class="cell" id="rect-zone-B7" data-zone="B7" onclick="cliquerZoneBiblio('B7')" data-module="B" data-label="7" x="795.0" y="186.0" width="84.0" height="100.0" />
+    <text class="cell-text" x="837.0" y="236.0">7</text>
+    <rect class="cell" id="rect-zone-B8" data-zone="B8" onclick="cliquerZoneBiblio('B8')" data-module="B" data-label="8" x="879.0" y="186.0" width="126.0" height="100.0" />
+    <text class="cell-text" x="942.0" y="236.0">8</text>
+    <rect class="cell" id="rect-zone-B9" data-zone="B9" onclick="cliquerZoneBiblio('B9')" data-module="B" data-label="9" x="585.0" y="286.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="637.5" y="336.0">9</text>
+    <rect class="cell" id="rect-zone-B10" data-zone="B10" onclick="cliquerZoneBiblio('B10')" data-module="B" data-label="10" x="690.0" y="286.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="742.5" y="336.0">10</text>
+    <rect class="cell" id="rect-zone-B11" data-zone="B11" onclick="cliquerZoneBiblio('B11')" data-module="B" data-label="11" x="795.0" y="286.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="847.5" y="336.0">11</text>
+    <rect class="cell" id="rect-zone-B12" data-zone="B12" onclick="cliquerZoneBiblio('B12')" data-module="B" data-label="12" x="900.0" y="286.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="952.5" y="336.0">12</text>
+    <rect class="cell" id="rect-zone-B13" data-zone="B13" onclick="cliquerZoneBiblio('B13')" data-module="B" data-label="13" x="585.0" y="386.0" width="126.0" height="100.0" />
+    <text class="cell-text" x="648.0" y="436.0">13</text>
+    <rect class="cell" id="rect-zone-B14" data-zone="B14" onclick="cliquerZoneBiblio('B14')" data-module="B" data-label="14" x="711.0" y="386.0" width="84.0" height="100.0" />
+    <text class="cell-text" x="753.0" y="436.0">14</text>
+    <rect class="cell" id="rect-zone-B15" data-zone="B15" onclick="cliquerZoneBiblio('B15')" data-module="B" data-label="15" x="795.0" y="386.0" width="84.0" height="100.0" />
+    <text class="cell-text" x="837.0" y="436.0">15</text>
+    <rect class="cell" id="rect-zone-B16" data-zone="B16" onclick="cliquerZoneBiblio('B16')" data-module="B" data-label="16" x="879.0" y="386.0" width="126.0" height="100.0" />
+    <text class="cell-text" x="942.0" y="436.0">16</text>
+    <rect class="cell" id="rect-zone-B17" data-zone="B17" onclick="cliquerZoneBiblio('B17')" data-module="B" data-label="17" x="585.0" y="486.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="637.5" y="536.0">17</text>
+    <rect class="cell" id="rect-zone-B18" data-zone="B18" onclick="cliquerZoneBiblio('B18')" data-module="B" data-label="18" x="690.0" y="486.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="742.5" y="536.0">18</text>
+    <rect class="cell" id="rect-zone-B19" data-zone="B19" onclick="cliquerZoneBiblio('B19')" data-module="B" data-label="19" x="795.0" y="486.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="847.5" y="536.0">19</text>
+    <rect class="cell" id="rect-zone-B20" data-zone="B20" onclick="cliquerZoneBiblio('B20')" data-module="B" data-label="20" x="900.0" y="486.0" width="105.0" height="100.0" />
+    <text class="cell-text" x="952.5" y="536.0">20</text>
+    <rect class="cell" id="rect-zone-B21" data-zone="B21" onclick="cliquerZoneBiblio('B21')" data-module="B" data-label="21" x="585.0" y="600.0" width="105.0" height="120.0" />
+    <text class="cell-text" x="637.5" y="660.0">21</text>
+    <rect class="cell" id="rect-zone-B22" data-zone="B22" onclick="cliquerZoneBiblio('B22')" data-module="B" data-label="22" x="690.0" y="600.0" width="105.0" height="120.0" />
+    <text class="cell-text" x="742.5" y="660.0">22</text>
+    <rect class="cell" id="rect-zone-B23" data-zone="B23" onclick="cliquerZoneBiblio('B23')" data-module="B" data-label="23" x="795.0" y="600.0" width="105.0" height="120.0" />
+    <text class="cell-text" x="847.5" y="660.0">23</text>
+    <rect class="cell" id="rect-zone-B24" data-zone="B24" onclick="cliquerZoneBiblio('B24')" data-module="B" data-label="24" x="900.0" y="600.0" width="105.0" height="120.0" />
+    <text class="cell-text" x="952.5" y="660.0">24</text>
+  </g>
+
+  <g id="module-C" data-module="C">
+    <text class="module-title" x="1100.0" y="38">C</text>
+    <rect class="frame" x="1012" y="72" width="176" height="14" />
+    <rect class="frame" x="1020" y="86" width="160" height="500" />
+    <rect class="frame" x="1016" y="586" width="168" height="14" />
+    <rect class="frame" x="1020" y="600" width="160" height="120" />
+    <rect class="frame" x="1020" y="720" width="160" height="10" />
+    <rect class="cell" id="rect-zone-C1" data-zone="C1" onclick="cliquerZoneBiblio('C1')" data-module="C" data-label="1" x="1020.0" y="86.0" width="80.0" height="83.3" />
+    <text class="cell-text" x="1060.0" y="127.7">1</text>
+    <rect class="cell" id="rect-zone-C2" data-zone="C2" onclick="cliquerZoneBiblio('C2')" data-module="C" data-label="2" x="1020.0" y="169.3" width="80.0" height="83.3" />
+    <text class="cell-text" x="1060.0" y="211.0">2</text>
+    <rect class="cell" id="rect-zone-C3" data-zone="C3" onclick="cliquerZoneBiblio('C3')" data-module="C" data-label="3" x="1020.0" y="252.7" width="80.0" height="83.3" />
+    <text class="cell-text" x="1060.0" y="294.3">3</text>
+    <rect class="cell" id="rect-zone-C4" data-zone="C4" onclick="cliquerZoneBiblio('C4')" data-module="C" data-label="4" x="1020.0" y="336.0" width="80.0" height="83.3" />
+    <text class="cell-text" x="1060.0" y="377.7">4</text>
+    <rect class="cell" id="rect-zone-C5" data-zone="C5" onclick="cliquerZoneBiblio('C5')" data-module="C" data-label="5" x="1020.0" y="419.3" width="80.0" height="83.3" />
+    <text class="cell-text" x="1060.0" y="461.0">5</text>
+    <rect class="cell" id="rect-zone-C6" data-zone="C6" onclick="cliquerZoneBiblio('C6')" data-module="C" data-label="6" x="1020.0" y="502.7" width="80.0" height="83.3" />
+    <text class="cell-text" x="1060.0" y="544.3">6</text>
+    <rect class="cell" id="rect-zone-C7" data-zone="C7" onclick="cliquerZoneBiblio('C7')" data-module="C" data-label="7" x="1100.0" y="86.0" width="80.0" height="100.0" />
+    <text class="cell-text" x="1140.0" y="136.0">7</text>
+    <rect class="cell" id="rect-zone-C8" data-zone="C8" onclick="cliquerZoneBiblio('C8')" data-module="C" data-label="8" x="1100.0" y="186.0" width="80.0" height="100.0" />
+    <text class="cell-text" x="1140.0" y="236.0">8</text>
+    <rect class="cell" id="rect-zone-C9" data-zone="C9" onclick="cliquerZoneBiblio('C9')" data-module="C" data-label="9" x="1100.0" y="286.0" width="80.0" height="100.0" />
+    <text class="cell-text" x="1140.0" y="336.0">9</text>
+    <rect class="cell" id="rect-zone-C10" data-zone="C10" onclick="cliquerZoneBiblio('C10')" data-module="C" data-label="10" x="1100.0" y="386.0" width="80.0" height="100.0" />
+    <text class="cell-text" x="1140.0" y="436.0">10</text>
+    <rect class="cell" id="rect-zone-C11" data-zone="C11" onclick="cliquerZoneBiblio('C11')" data-module="C" data-label="11" x="1100.0" y="486.0" width="80.0" height="100.0" />
+    <text class="cell-text" x="1140.0" y="536.0">11</text>
+    <rect class="cell" id="rect-zone-C12" data-zone="C12" onclick="cliquerZoneBiblio('C12')" data-module="C" data-label="12" x="1020.0" y="600.0" width="80.0" height="120.0" />
+    <text class="cell-text" x="1060.0" y="660.0">12</text>
+    <rect class="cell" id="rect-zone-C13" data-zone="C13" onclick="cliquerZoneBiblio('C13')" data-module="C" data-label="13" x="1100.0" y="600.0" width="80.0" height="120.0" />
+    <text class="cell-text" x="1140.0" y="660.0">13</text>
+  </g>
+
+  <g id="module-D" data-module="D">
+    <text class="module-title" x="1335.0" y="38">D</text>
+    <rect class="frame" x="1187" y="72" width="296" height="14" />
+    <rect class="frame" x="1195" y="86" width="280" height="500" />
+    <rect class="frame" x="1191" y="586" width="288" height="14" />
+    <rect class="frame" x="1195" y="600" width="280" height="120" />
+    <rect class="frame" x="1195" y="720" width="280" height="10" />
+    <rect class="cell" id="rect-zone-D1" data-zone="D1" onclick="cliquerZoneBiblio('D1')" data-module="D" data-label="1" x="1195.0" y="86.0" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="117.2">1</text>
+    <rect class="cell" id="rect-zone-D5" data-zone="D5" onclick="cliquerZoneBiblio('D5')" data-module="D" data-label="5" x="1195.0" y="148.5" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="179.8">5</text>
+    <rect class="cell" id="rect-zone-D9" data-zone="D9" onclick="cliquerZoneBiblio('D9')" data-module="D" data-label="9" x="1195.0" y="211.0" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="242.2">9</text>
+    <rect class="cell" id="rect-zone-D13" data-zone="D13" onclick="cliquerZoneBiblio('D13')" data-module="D" data-label="13" x="1195.0" y="273.5" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="304.8">13</text>
+    <rect class="cell" id="rect-zone-D17" data-zone="D17" onclick="cliquerZoneBiblio('D17')" data-module="D" data-label="17" x="1195.0" y="336.0" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="367.2">17</text>
+    <rect class="cell" id="rect-zone-D21" data-zone="D21" onclick="cliquerZoneBiblio('D21')" data-module="D" data-label="21" x="1195.0" y="398.5" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="429.8">21</text>
+    <rect class="cell" id="rect-zone-D25" data-zone="D25" onclick="cliquerZoneBiblio('D25')" data-module="D" data-label="25" x="1195.0" y="461.0" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="492.2">25</text>
+    <rect class="cell" id="rect-zone-D29" data-zone="D29" onclick="cliquerZoneBiblio('D29')" data-module="D" data-label="29" x="1195.0" y="523.5" width="45.0" height="62.5" />
+    <text class="cell-text-sm" x="1217.5" y="554.8">29</text>
+    <rect class="cell" id="rect-zone-D2" data-zone="D2" onclick="cliquerZoneBiblio('D2')" data-module="D" data-label="2" x="1240.0" y="86.0" width="95.0" height="93.8" />
+    <text class="cell-text" x="1287.5" y="132.9">2</text>
+    <rect class="cell" id="rect-zone-D10" data-zone="D10" onclick="cliquerZoneBiblio('D10')" data-module="D" data-label="10" x="1240.0" y="179.8" width="95.0" height="93.8" />
+    <text class="cell-text" x="1287.5" y="226.6">10</text>
+    <rect class="cell" id="rect-zone-D14" data-zone="D14" onclick="cliquerZoneBiblio('D14')" data-module="D" data-label="14" x="1240.0" y="273.5" width="95.0" height="78.1" />
+    <text class="cell-text" x="1287.5" y="312.6">14</text>
+    <rect class="cell" id="rect-zone-D18" data-zone="D18" onclick="cliquerZoneBiblio('D18')" data-module="D" data-label="18" x="1240.0" y="351.6" width="95.0" height="78.1" />
+    <text class="cell-text" x="1287.5" y="390.7">18</text>
+    <rect class="cell" id="rect-zone-D22" data-zone="D22" onclick="cliquerZoneBiblio('D22')" data-module="D" data-label="22" x="1240.0" y="429.8" width="95.0" height="78.1" />
+    <text class="cell-text" x="1287.5" y="468.8">22</text>
+    <rect class="cell" id="rect-zone-D30" data-zone="D30" onclick="cliquerZoneBiblio('D30')" data-module="D" data-label="30" x="1240.0" y="507.9" width="95.0" height="78.1" />
+    <text class="cell-text" x="1287.5" y="546.9">30</text>
+    <rect class="cell" id="rect-zone-D3" data-zone="D3" onclick="cliquerZoneBiblio('D3')" data-module="D" data-label="3" x="1335.0" y="86.0" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="117.2">3</text>
+    <rect class="cell" id="rect-zone-D7" data-zone="D7" onclick="cliquerZoneBiblio('D7')" data-module="D" data-label="7" x="1335.0" y="148.5" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="179.8">7</text>
+    <rect class="cell" id="rect-zone-D11" data-zone="D11" onclick="cliquerZoneBiblio('D11')" data-module="D" data-label="11" x="1335.0" y="211.0" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="242.2">11</text>
+    <rect class="cell" id="rect-zone-D15" data-zone="D15" onclick="cliquerZoneBiblio('D15')" data-module="D" data-label="15" x="1335.0" y="273.5" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="304.8">15</text>
+    <rect class="cell" id="rect-zone-D19" data-zone="D19" onclick="cliquerZoneBiblio('D19')" data-module="D" data-label="19" x="1335.0" y="336.0" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="367.2">19</text>
+    <rect class="cell" id="rect-zone-D23" data-zone="D23" onclick="cliquerZoneBiblio('D23')" data-module="D" data-label="23" x="1335.0" y="398.5" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="429.8">23</text>
+    <rect class="cell" id="rect-zone-D27" data-zone="D27" onclick="cliquerZoneBiblio('D27')" data-module="D" data-label="27" x="1335.0" y="461.0" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="492.2">27</text>
+    <rect class="cell" id="rect-zone-D31" data-zone="D31" onclick="cliquerZoneBiblio('D31')" data-module="D" data-label="31" x="1335.0" y="523.5" width="50.0" height="62.5" />
+    <text class="cell-text-sm" x="1360.0" y="554.8">31</text>
+    <rect class="cell" id="rect-zone-D4" data-zone="D4" onclick="cliquerZoneBiblio('D4')" data-module="D" data-label="4" x="1385.0" y="86.0" width="90.0" height="55.0" />
+    <text class="cell-text" x="1430.0" y="113.5">4</text>
+    <rect class="cell" id="rect-zone-D8" data-zone="D8" onclick="cliquerZoneBiblio('D8')" data-module="D" data-label="8" x="1385.0" y="141.0" width="90.0" height="55.0" />
+    <text class="cell-text" x="1430.0" y="168.5">8</text>
+    <rect class="cell" id="rect-zone-D12" data-zone="D12" onclick="cliquerZoneBiblio('D12')" data-module="D" data-label="12" x="1385.0" y="196.0" width="90.0" height="90.0" />
+    <text class="cell-text" x="1430.0" y="241.0">12</text>
+    <rect class="cell" id="rect-zone-D16" data-zone="D16" onclick="cliquerZoneBiblio('D16')" data-module="D" data-label="16" x="1385.0" y="286.0" width="90.0" height="60.0" />
+    <text class="cell-text" x="1430.0" y="316.0">16</text>
+    <rect class="cell" id="rect-zone-D20" data-zone="D20" onclick="cliquerZoneBiblio('D20')" data-module="D" data-label="20" x="1385.0" y="346.0" width="90.0" height="60.0" />
+    <text class="cell-text" x="1430.0" y="376.0">20</text>
+    <rect class="cell" id="rect-zone-D24" data-zone="D24" onclick="cliquerZoneBiblio('D24')" data-module="D" data-label="24" x="1385.0" y="406.0" width="90.0" height="60.0" />
+    <text class="cell-text" x="1430.0" y="436.0">24</text>
+    <rect class="cell" id="rect-zone-D28" data-zone="D28" onclick="cliquerZoneBiblio('D28')" data-module="D" data-label="28" x="1385.0" y="466.0" width="90.0" height="60.0" />
+    <text class="cell-text" x="1430.0" y="496.0">28</text>
+    <rect class="cell" id="rect-zone-D32" data-zone="D32" onclick="cliquerZoneBiblio('D32')" data-module="D" data-label="32" x="1385.0" y="526.0" width="90.0" height="60.0" />
+    <text class="cell-text" x="1430.0" y="556.0">32</text>
+    <rect class="cell" id="rect-zone-D33" data-zone="D33" onclick="cliquerZoneBiblio('D33')" data-module="D" data-label="33" x="1195.0" y="600.0" width="70.0" height="120.0" />
+    <text class="cell-text" x="1230.0" y="660.0">33</text>
+    <rect class="cell" id="rect-zone-D34" data-zone="D34" onclick="cliquerZoneBiblio('D34')" data-module="D" data-label="34" x="1265.0" y="600.0" width="70.0" height="120.0" />
+    <text class="cell-text" x="1300.0" y="660.0">34</text>
+    <rect class="cell" id="rect-zone-D35" data-zone="D35" onclick="cliquerZoneBiblio('D35')" data-module="D" data-label="35" x="1335.0" y="600.0" width="70.0" height="120.0" />
+    <text class="cell-text" x="1370.0" y="660.0">35</text>
+    <rect class="cell" id="rect-zone-D36" data-zone="D36" onclick="cliquerZoneBiblio('D36')" data-module="D" data-label="36" x="1405.0" y="600.0" width="70.0" height="120.0" />
+    <text class="cell-text" x="1440.0" y="660.0">36</text>
+  </g>
+
+  <g id="module-E" data-module="E">
+    <text class="module-title" x="1655.0" y="38">E</text>
+    <rect class="frame" x="1495" y="92" width="320" height="638" />
+    <rect class="cell" id="rect-zone-E1" data-zone="E1" onclick="cliquerZoneBiblio('E1')" data-module="E" data-label="1" x="1495.0" y="92.0" width="106.7" height="100.0" />
+    <text class="cell-text" x="1548.3" y="142.0">1</text>
+    <rect class="cell" id="rect-zone-E2" data-zone="E2" onclick="cliquerZoneBiblio('E2')" data-module="E" data-label="2" x="1601.7" y="92.0" width="106.7" height="100.0" />
+    <text class="cell-text" x="1655.0" y="142.0">2</text>
+    <rect class="cell" id="rect-zone-E3" data-zone="E3" onclick="cliquerZoneBiblio('E3')" data-module="E" data-label="3" x="1708.3" y="92.0" width="106.7" height="100.0" />
+    <text class="cell-text" x="1761.7" y="142.0">3</text>
+    <rect class="cell" id="rect-zone-E4" data-zone="E4" onclick="cliquerZoneBiblio('E4')" data-module="E" data-label="4" x="1495.0" y="192.0" width="160.0" height="84.0" />
+    <text class="cell-text" x="1575.0" y="234.0">4</text>
+    <rect class="cell" id="rect-zone-E5" data-zone="E5" onclick="cliquerZoneBiblio('E5')" data-module="E" data-label="5" x="1655.0" y="192.0" width="80.0" height="84.0" />
+    <text class="cell-text" x="1695.0" y="234.0">5</text>
+    <rect class="cell" id="rect-zone-E6" data-zone="E6" onclick="cliquerZoneBiblio('E6')" data-module="E" data-label="6" x="1735.0" y="192.0" width="80.0" height="84.0" />
+    <text class="cell-text" x="1775.0" y="234.0">6</text>
+    <rect class="cell" id="rect-zone-E7" data-zone="E7" onclick="cliquerZoneBiblio('E7')" data-module="E" data-label="7" x="1495.0" y="276.0" width="96.0" height="110.0" />
+    <text class="cell-text" x="1543.0" y="331.0">7</text>
+    <rect class="cell" id="rect-zone-E8" data-zone="E8" onclick="cliquerZoneBiblio('E8')" data-module="E" data-label="8" x="1591.0" y="276.0" width="128.0" height="55.0" />
+    <text class="cell-text" x="1655.0" y="303.5">8</text>
+    <rect class="cell" id="rect-zone-E9" data-zone="E9" onclick="cliquerZoneBiblio('E9')" data-module="E" data-label="9" x="1591.0" y="331.0" width="128.0" height="55.0" />
+    <text class="cell-text" x="1655.0" y="358.5">9</text>
+    <rect class="cell" id="rect-zone-E10" data-zone="E10" onclick="cliquerZoneBiblio('E10')" data-module="E" data-label="10" x="1719.0" y="276.0" width="96.0" height="110.0" />
+    <text class="cell-text" x="1767.0" y="331.0">10</text>
+    <rect class="cell" id="rect-zone-E11" data-zone="E11" onclick="cliquerZoneBiblio('E11')" data-module="E" data-label="11" x="1495.0" y="386.0" width="57.6" height="84.0" />
+    <text class="cell-text" x="1523.8" y="428.0">11</text>
+    <rect class="cell" id="rect-zone-E12" data-zone="E12" onclick="cliquerZoneBiblio('E12')" data-module="E" data-label="12" x="1552.6" y="386.0" width="102.4" height="84.0" />
+    <text class="cell-text" x="1603.8" y="428.0">12</text>
+    <rect class="cell" id="rect-zone-E13" data-zone="E13" onclick="cliquerZoneBiblio('E13')" data-module="E" data-label="13" x="1655.0" y="386.0" width="160.0" height="84.0" />
+    <text class="cell-text" x="1735.0" y="428.0">13</text>
+    <rect class="cell" id="rect-zone-E14" data-zone="E14" onclick="cliquerZoneBiblio('E14')" data-module="E" data-label="14" x="1495.0" y="470.0" width="106.7" height="116.0" />
+    <text class="cell-text" x="1548.3" y="528.0">14</text>
+    <rect class="cell" id="rect-zone-E15" data-zone="E15" onclick="cliquerZoneBiblio('E15')" data-module="E" data-label="15" x="1601.7" y="470.0" width="106.7" height="116.0" />
+    <text class="cell-text" x="1655.0" y="528.0">15</text>
+    <rect class="cell" id="rect-zone-E16" data-zone="E16" onclick="cliquerZoneBiblio('E16')" data-module="E" data-label="16" x="1708.3" y="470.0" width="106.7" height="116.0" />
+    <text class="cell-text" x="1761.7" y="528.0">16</text>
+    <rect class="frame" x="1495" y="586" width="320" height="14" />
+    <rect class="cell" id="rect-zone-E17" data-zone="E17" onclick="cliquerZoneBiblio('E17')" data-module="E" data-label="17" x="1495.0" y="600.0" width="80.0" height="120.0" />
+    <text class="cell-text" x="1535.0" y="660.0">17</text>
+    <rect class="cell" id="rect-zone-E18" data-zone="E18" onclick="cliquerZoneBiblio('E18')" data-module="E" data-label="18" x="1575.0" y="600.0" width="80.0" height="120.0" />
+    <text class="cell-text" x="1615.0" y="660.0">18</text>
+    <rect class="cell" id="rect-zone-E19" data-zone="E19" onclick="cliquerZoneBiblio('E19')" data-module="E" data-label="19" x="1655.0" y="600.0" width="80.0" height="120.0" />
+    <text class="cell-text" x="1695.0" y="660.0">19</text>
+    <rect class="cell" id="rect-zone-E20" data-zone="E20" onclick="cliquerZoneBiblio('E20')" data-module="E" data-label="20" x="1735.0" y="600.0" width="80.0" height="120.0" />
+    <text class="cell-text" x="1775.0" y="660.0">20</text>
+    <rect class="frame" x="1495" y="720" width="320" height="10" />
+  </g>
+<g id="mod-overlays"></g></svg>
+    </div>
+
+    <!-- Panneau affichant le stock de la zone cliquée -->
+    <div id="zone-stock-panel" class="zone-stock-panel hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 id="zone-panel-title" style="margin:0; color:#2c3e50; font-size:1.05em;">📍 Zone sélectionnée</h3>
+        <button onclick="utiliserZonePourAjout()" style="background:#27ae60; color:white; border:none; border-radius:4px; padding:6px 10px; font-size:0.82em; font-weight:bold; cursor:pointer;">➕ Ranger une BD ici</button>
+      </div>
+      <div id="zone-bd-list"></div>
+    </div>
+  </div>
+
+  <!-- FENÊTRE MODIFIER / SUPPRIMER UNE BD -->
+  <div id="bd-modal" class="bd-modal hidden" onclick="if(event.target===this) fermerEditionBD()">
+    <div class="bd-modal-box">
+      <h3 id="bd-modal-title" style="margin:0 0 4px; color:#2c3e50;">✏️ Modifier la BD</h3>
+      <div id="bd-modal-isbn" style="font-size:0.8em; color:#888;"></div>
+
+      <div class="mv-box">
+        <div class="mv-title">🔄 Prêt / retour de cette BD</div>
+        <div class="mv-etat" id="mv-etat"></div>
+        <div class="mv-switch">
+          <div class="mv-knob" id="mv-knob"></div>
+          <div class="mv-opt" id="mv-opt-entree" onclick="choisirMouvement('entree')">📥 Entrée</div>
+          <div class="mv-opt" id="mv-opt-sortie" onclick="choisirMouvement('sortie')">📤 Sortie</div>
+        </div>
+        <div id="mv-emprunteur-bloc">
+          <label>Nom de l'emprunteur</label>
+          <input type="text" id="mv-emprunteur" placeholder="Qui emprunte cette BD ?">
+        </div>
+        <label>Date</label>
+        <input type="date" id="mv-date">
+        <button id="btn-mv" onclick="validerMouvementModal()" style="width:100%; margin-top:12px; padding:13px; border:none; border-radius:8px; font-weight:bold; font-size:0.95em; color:#fff; cursor:pointer;">✅ Valider</button>
+      </div>
+
+      <div style="font-weight:bold; color:#2c3e50; margin-top:4px;">✏️ Modifier la fiche</div>
+      <label>Titre</label><input type="text" id="edit-titre">
+      <label>Auteur(s)</label><input type="text" id="edit-auteur">
+      <label>Éditeur</label><input type="text" id="edit-editeur">
+      <label>Série / Tome</label><input type="text" id="edit-serie">
+      <label>Zone dans la bibliothèque</label><select id="edit-zone"></select>
+      <label>Commentaire</label><input type="text" id="edit-commentaire">
+      <div class="bd-modal-btns">
+        <button style="background:#27ae60;" id="btn-edit-save" onclick="sauvegarderEditionBD()">💾 Enregistrer</button>
+        <button style="background:#e74c3c;" id="btn-edit-del" onclick="supprimerBD()">🗑️ Supprimer</button>
+        <button style="background:#7f8c8d;" onclick="fermerEditionBD()">Annuler</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="status"></div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwx5ryznsyoh8za6mhaZbfeFFppQJIsfYaRv8ZpX3iC_fS5MaFYuVfGyZtSEc1YQEOq1A/exec";
+
+    let ongletActif = 'ajout';
+    let stockCache = [];
+    let valeurScope = null;   // valeur choisie (auteur / éditeur / commentaire) dans Mon Stock
+    let valeursListe = [];
+    let zoneSelectionnee = "";
+
+    // =========================================================================
+    // ZONES DE LA BIBLIOTHÈQUE : lues directement depuis le SVG (rect.cell, id A1...E20)
+    // =========================================================================
+    function initBibliotheque() {
+      const selectZone = document.getElementById('zone-ajout');
+      const zones = [...document.querySelectorAll('#biblio-svg .cell')].map(c => c.dataset.zone);
+      const cle = z => { const m = z.match(/^([A-Z])(\d+)(.*)$/); return [m[1], parseInt(m[2], 10), m[3]]; };
+      zones.sort((a, b) => { const x = cle(a), y = cle(b); return x[0].localeCompare(y[0]) || x[1] - y[1] || x[2].localeCompare(y[2]); });
+      zones.forEach(id => {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = `Zone ${id}`;
+        selectZone.appendChild(opt);
+      });
+    }
+    initBibliotheque();
+
+    // =========================================================================
+    // VUES : vue d'ensemble (5 colonnes) -> zoom sur une colonne
+    // =========================================================================
+    const MODULES = ['A', 'B', 'C', 'D', 'E'];
+    const COULEURS_MODULES = { A: '#3b82c4', B: '#2e9e6b', C: '#8e5bb5', D: '#d9822b', E: '#c0504d' };
+    const VB_ALL = [0, 0, 1860, 760];
+    let vueBiblio = 'all';
+    let vbCourante = VB_ALL.slice();
+    let animVB = null;
+
+    // Boîte englobante de chaque colonne, calculée depuis les attributs (fonctionne même onglet caché)
+    const MODULE_BOX = {};
+    MODULES.forEach(m => {
+      let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+      document.querySelectorAll('#module-' + m + ' rect').forEach(r => {
+        const x = +r.getAttribute('x'), y = +r.getAttribute('y'), w = +r.getAttribute('width'), hh = +r.getAttribute('height');
+        x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x + w); y2 = Math.max(y2, y + hh);
+      });
+      MODULE_BOX[m] = { x: x1, y: 0, w: x2 - x1, h: y2 + 12 };
+    });
+
+    (function initOverlays() {
+      let s = '';
+      MODULES.forEach(m => {
+        const b = MODULE_BOX[m];
+        s += `<rect class="mod-overlay" data-m="${m}" x="${b.x - 8}" y="${b.y + 4}" width="${b.w + 16}" height="${b.h - 8}" rx="14" onclick="ouvrirModule('${m}')"></rect>` +
+             `<text class="mod-letter" data-m="${m}" x="${b.x + b.w / 2}" y="${b.h / 2 - 30}">${m}</text>` +
+             `<text class="mod-count" data-m="${m}" id="mod-count-${m}" x="${b.x + b.w / 2}" y="${b.h / 2 + 100}"></text>`;
+      });
+      document.getElementById('mod-overlays').innerHTML = s;
+    })();
+
+    function animerViewBox(cible) {
+      const svg = document.getElementById('biblio-svg');
+      if (animVB) cancelAnimationFrame(animVB);
+      const depart = vbCourante.slice(), t0 = performance.now(), dur = 280;
+      function pas(t) {
+        const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        vbCourante = depart.map((v, i) => v + (cible[i] - v) * e);
+        svg.setAttribute('viewBox', vbCourante.join(' '));
+        if (k < 1) animVB = requestAnimationFrame(pas); else animVB = null;
+      }
+      animVB = requestAnimationFrame(pas);
+    }
+
+    // Cases occupées : teinte de la colonne + pastille avec le nombre de BD
+    function majCellules() {
+      const svg = document.getElementById('biblio-svg');
+      const compte = {};
+      stockCache.forEach(bd => { const z = (bd.zone || '').trim().toUpperCase(); if (z) compte[z] = (compte[z] || 0) + 1; });
+      svg.querySelectorAll('.cell-count').forEach(e => e.remove());
+      const NS = 'http://www.w3.org/2000/svg';
+      svg.querySelectorAll('.cell').forEach(c => {
+        const n = compte[(c.dataset.zone || '').toUpperCase()] || 0;
+        c.classList.toggle('occupied', n > 0);
+        if (!n) return;
+        const x = +c.getAttribute('x') + +c.getAttribute('width') - 11, y = +c.getAttribute('y') + 11;
+        const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'cell-count');
+        const ci = document.createElementNS(NS, 'circle'); ci.setAttribute('cx', x); ci.setAttribute('cy', y); ci.setAttribute('r', 9);
+        const tx = document.createElementNS(NS, 'text'); tx.setAttribute('x', x); tx.setAttribute('y', y); tx.textContent = n;
+        g.appendChild(ci); g.appendChild(tx);
+        c.parentNode.insertBefore(g, c.nextSibling);
+      });
+    }
+
+    function majBadgesModules() {
+      majCellules();
+      MODULES.forEach(m => {
+        const n = stockCache.filter(bd => ((bd.zone || '').toUpperCase().charAt(0)) === m).length;
+        const el = document.getElementById('mod-count-' + m);
+        if (el) el.textContent = n ? n + ' BD' : '';
+        const chip = document.getElementById('chip-' + m);
+        if (chip) chip.querySelector('.n').textContent = n ? n + ' BD' : '–';
+      });
+    }
+
+    function rendreNavBiblio() {
+      const nav = document.getElementById('biblio-nav');
+      nav.innerHTML = `<button class="biblio-chip wide ${vueBiblio === 'all' ? 'active' : ''}" onclick="voirToutesColonnes()">🗄️ Ensemble<span class="n">&nbsp;</span></button>` +
+        `<button class="biblio-chip wide ${vueBiblio === 'full' ? 'active' : ''}" onclick="voirPlanComplet()">🔍 Plan<span class="n">&nbsp;</span></button>` +
+        MODULES.map(m => `<button id="chip-${m}" style="--c:${COULEURS_MODULES[m]}" class="biblio-chip ${vueBiblio === m ? 'active' : ''}" onclick="ouvrirModule('${m}')">${m}<span class="n">–</span></button>`).join('');
+      majBadgesModules();
+      const chipActif = nav.querySelector('.biblio-chip.active');
+      if (chipActif) nav.scrollTo({ left: chipActif.offsetLeft - nav.clientWidth / 2 + chipActif.offsetWidth / 2, behavior: 'smooth' });
+      document.getElementById('biblio-hint').textContent = vueBiblio === 'all'
+        ? ''
+        : vueBiblio === 'full'
+        ? 'Plan complet des 5 colonnes — faites glisser sur le côté pour parcourir, touchez une case.'
+        : `Colonne ${vueBiblio} — touchez une case. Utilisez les boutons A à E pour changer de colonne.`;
+    }
+
+    function ouvrirModule(m) {
+      vueBiblio = m;
+      document.getElementById('biblio-svg').classList.remove('overview', 'full');
+      document.getElementById('biblio-svg').parentElement.scrollLeft = 0;
+      const b = MODULE_BOX[m], pad = 12;
+      animerViewBox([b.x - pad, 0, b.w + 2 * pad, b.h + pad]);
+      rendreNavBiblio();
+      const panel = document.getElementById('zone-stock-panel');
+      if (!zoneSelectionnee || zoneSelectionnee.charAt(0) !== m) panel.classList.add('hidden');
+    }
+
+    // Plan complet : les 5 colonnes avec toutes les cases visibles et cliquables
+    function voirPlanComplet(zoneId) {
+      vueBiblio = 'full';
+      const svg = document.getElementById('biblio-svg');
+      svg.classList.remove('overview');
+      svg.classList.add('full');
+      if (animVB) cancelAnimationFrame(animVB);
+      vbCourante = VB_ALL.slice();
+      svg.setAttribute('viewBox', VB_ALL.join(' '));
+      rendreNavBiblio();
+      if (!zoneSelectionnee) document.getElementById('zone-stock-panel').classList.add('hidden');
+      // centrer la zone demandée dans la zone visible
+      const wrap = svg.parentElement;
+      const cell = zoneId ? document.getElementById('rect-zone-' + zoneId) : null;
+      if (cell) setTimeout(() => {
+        const cx = (+cell.getAttribute('x') + +cell.getAttribute('width') / 2) / VB_ALL[2] * svg.clientWidth;
+        wrap.scrollLeft = Math.max(0, cx - wrap.clientWidth / 2);
+      }, 30);
+    }
+
+    function voirToutesColonnes() {
+      vueBiblio = 'all';
+      document.getElementById('biblio-svg').classList.remove('full');
+      document.getElementById('biblio-svg').classList.add('overview');
+      document.getElementById('biblio-svg').parentElement.scrollLeft = 0;
+      animerViewBox(VB_ALL);
+      rendreNavBiblio();
+      document.getElementById('zone-stock-panel').classList.add('hidden');
+    }
+    document.getElementById('biblio-svg').classList.add('overview');
+    document.getElementById('biblio-svg').setAttribute('viewBox', VB_ALL.join(' '));
+    rendreNavBiblio();
+
+    function cliquerZoneBiblio(zoneId, depuisStock = false) {
+      zoneSelectionnee = zoneId;
+      if (vueBiblio !== 'full' && vueBiblio !== zoneId.charAt(0).toUpperCase() && MODULES.includes(zoneId.charAt(0).toUpperCase())) ouvrirModule(zoneId.charAt(0).toUpperCase());
+      document.querySelectorAll('#biblio-svg .cell').forEach(r => r.classList.remove('selected'));
+      const rect = document.getElementById('rect-zone-' + zoneId);
+      if (rect) rect.classList.add('selected');
+
+      const panel = document.getElementById('zone-stock-panel');
+      const title = document.getElementById('zone-panel-title');
+      const listContainer = document.getElementById('zone-bd-list');
+      panel.classList.remove('hidden');
+      if (!depuisStock) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+
+      const bdsDeLaZone = stockCache.filter(bd => (bd.zone || "").toUpperCase() === zoneId.toUpperCase());
+      title.innerText = `📍 Zone ${zoneId} (${bdsDeLaZone.length} BD)`;
+
+      if (bdsDeLaZone.length === 0) {
+        listContainer.innerHTML = '<p style="color:#777; font-size:0.9em; margin:8px 0;">Aucune BD enregistrée dans cette zone pour le moment.</p>';
+        return;
+      }
+
+      listContainer.innerHTML = bdsDeLaZone.map(bd => {
+        const imgUrl = bd.couverture || (bd.isbn ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-S.jpg?default=false` : "");
+        const imgTag = imgUrl ? `<img src="${imgUrl}" onerror="this.style.display='none'">` : '';
+        const statutBadge = bd.statut === "Prêté" 
+          ? `<span style="color:#d35400; font-weight:bold; font-size:0.8em;">Prêté (${bd.emprunteur})</span>`
+          : `<span style="color:#27ae60; font-weight:bold; font-size:0.8em;">En stock</span>`;
+
+        return `
+          <div class="mini-bd-row" onclick="ouvrirEditionBD('${bd.isbn}', '${zoneId}')" title="Toucher pour modifier ou supprimer">
+            <div class="mini-bd-left">
+              ${imgTag}
+              <div>
+                <div style="font-weight:bold; color:#2c3e50;">${bd.titre}</div>
+                <div style="font-size:0.8em; color:#666;">${bd.serie ? bd.serie + ' • ' : ''}${bd.auteur || ''}</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center;">${statutBadge}<span class="mini-bd-edit">✏️</span></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // MODIFIER / SUPPRIMER UNE BD (depuis le rectangle dans la fiche de zone)
+    // =========================================================================
+    let bdEnEdition = null;
+
+    function trouverBD(isbn, zone) {
+      return stockCache.find(b => String(b.isbn) === String(isbn) && (b.zone || '').toUpperCase() === (zone || '').toUpperCase());
+    }
+
+    function ouvrirEditionBD(isbn, zone) {
+      const bd = trouverBD(isbn, zone);
+      if (!bd) return;
+      bdEnEdition = bd;
+      const sel = document.getElementById('edit-zone');
+      sel.innerHTML = '<option value="">-- Aucune zone --</option>' + [...document.getElementById('zone-ajout').options].filter(o => o.value).map(o => `<option value="${o.value}">${o.textContent}</option>`).join('');
+      sel.value = bd.zone || '';
+      document.getElementById('bd-modal-isbn').textContent = 'ISBN : ' + bd.isbn;
+      document.getElementById('edit-titre').value = bd.titre || '';
+      document.getElementById('edit-auteur').value = bd.auteur || '';
+      document.getElementById('edit-editeur').value = bd.editeur || '';
+      document.getElementById('edit-serie').value = bd.serie || '';
+      document.getElementById('edit-commentaire').value = bd.commentaire || '';
+      initMouvementModal(bd);
+      document.getElementById('bd-modal').classList.remove('hidden');
+    }
+
+    let mvType = 'sortie';
+
+    function choisirMouvement(t) { mvType = t; majSwitchMouvement(); }
+
+    function majSwitchMouvement() {
+      const sortie = mvType === 'sortie';
+      const knob = document.getElementById('mv-knob');
+      knob.style.left = sortie ? 'calc(50%)' : '3px';
+      knob.style.background = sortie ? '#e67e22' : '#27ae60';
+      document.getElementById('mv-opt-entree').classList.toggle('on', !sortie);
+      document.getElementById('mv-opt-sortie').classList.toggle('on', sortie);
+      document.getElementById('mv-emprunteur-bloc').style.display = sortie ? 'block' : 'none';
+      const btn = document.getElementById('btn-mv');
+      btn.textContent = sortie ? '📤 Valider la sortie (prêt)' : '📥 Valider le retour en stock';
+      btn.style.background = sortie ? '#e67e22' : '#27ae60';
+    }
+
+    function initMouvementModal(bd) {
+      const pretee = bd.statut === 'Prêté';
+      document.getElementById('mv-etat').innerHTML = pretee
+        ? `📤 Actuellement <b>prêtée</b> à <b>${echapperHtml(bd.emprunteur || '?')}</b>${bd.date ? ' (depuis le ' + echapperHtml(bd.date) + ')' : ''}`
+        : '✅ Actuellement <b>en stock</b>';
+      mvType = pretee ? 'entree' : 'sortie';
+      document.getElementById('mv-emprunteur').value = '';
+      const d = new Date();
+      document.getElementById('mv-date').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      majSwitchMouvement();
+    }
+
+    async function validerMouvementModal() {
+      const bd = bdEnEdition;
+      if (!bd) return;
+      const emprunteur = document.getElementById('mv-emprunteur').value.trim();
+      if (mvType === 'sortie' && !emprunteur) { alert("Veuillez indiquer le nom de l'emprunteur."); return; }
+      if (mvType === 'sortie' && bd.statut === 'Prêté' && !confirm(`Cette BD est déjà prêtée à ${bd.emprunteur || '?'}. Enregistrer quand même une nouvelle sortie ?`)) return;
+      if (mvType === 'entree' && bd.statut !== 'Prêté' && !confirm("Cette BD est déjà en stock. Enregistrer quand même un retour ?")) return;
+      const rawDate = document.getElementById('mv-date').value;
+      const date = rawDate ? rawDate.split('-').reverse().join('/') : new Date().toLocaleDateString('fr-FR');
+      const zone = bd.zone || '';
+      const btn = document.getElementById('btn-mv');
+      btn.disabled = true; btn.textContent = '⏳...';
+      try {
+        const res = await envoyerAuSheet({ action: "mouvement", isbn: bd.isbn, zone: zone, type: mvType, emprunteur: emprunteur, date: date });
+        const err = verifierReponse(res);
+        if (err) { afficherMessage("❌ " + err, "#f8d7da", "#721c24"); btn.disabled = false; majSwitchMouvement(); return; }
+        if (mvType === 'sortie') { bd.statut = 'Prêté'; bd.emprunteur = emprunteur; bd.date = date; }
+        else { bd.statut = 'En stock'; bd.emprunteur = ''; }
+        const msg = mvType === 'sortie' ? `📤 Sortie enregistrée pour ${emprunteur} (${date})` : `📥 Retour en stock enregistré (${date})`;
+        fermerEditionBD();
+        afficherMessage(msg, "#d4edda", "#155724");
+        rafraichirApresEdition(zone);
+      } catch (e) {
+        afficherMessage("❌ Pas de réponse du script Google : mouvement non enregistré.", "#f8d7da", "#721c24");
+      }
+      btn.disabled = false;
+      if (bdEnEdition) majSwitchMouvement();
+    }
+
+    function fermerEditionBD() {
+      document.getElementById('bd-modal').classList.add('hidden');
+      bdEnEdition = null;
+    }
+
+    // Appel au script Google avec une vraie réponse (JSONP) : permet de savoir si ça a marché
+    function envoyerAuSheet(payload) {
+      return new Promise((resolve, reject) => {
+        const cb = 'cbEdit_' + Date.now();
+        const s = document.createElement('script');
+        const fin = () => { clearTimeout(timer); delete window[cb]; s.remove(); };
+        const timer = setTimeout(() => { fin(); reject(new Error('timeout')); }, 20000);
+        window[cb] = (res) => { fin(); resolve(res); };
+        s.onerror = () => { fin(); reject(new Error('réseau')); };
+        s.src = SCRIPT_URL + '?callback=' + cb + '&payload=' + encodeURIComponent(JSON.stringify(payload)) + '&t=' + Date.now();
+        document.body.appendChild(s);
+      });
+    }
+
+    function verifierReponse(res) {
+      if (res && res.status === 'succes') return null;
+      if (res && res.status === 'introuvable') return "BD introuvable dans le Sheet (ISBN ou zone différents). Rechargez le stock puis réessayez.";
+      if (res && res.status === 'erreur') return "Erreur du script : " + (res.message || '');
+      return "Le script Google n'a pas reconnu la demande : la nouvelle version n'est pas déployée (ou l'URL du script est une autre).";
+    }
+
+    function rafraichirApresEdition(zoneAffichee) {
+      majBadgesModules();
+      mettreAJourStats();
+      filtrerStock();
+      if (zoneAffichee && document.getElementById('biblio-svg').offsetParent !== null) cliquerZoneBiblio(zoneAffichee, true);
+    }
+
+    async function sauvegarderEditionBD() {
+      const bd = bdEnEdition;
+      if (!bd) return;
+      const ancienneZone = bd.zone || '';
+      const nv = {
+        titre: document.getElementById('edit-titre').value.trim(),
+        auteur: document.getElementById('edit-auteur').value.trim(),
+        editeur: document.getElementById('edit-editeur').value.trim(),
+        serie: document.getElementById('edit-serie').value.trim(),
+        commentaire: document.getElementById('edit-commentaire').value.trim(),
+        zone: document.getElementById('edit-zone').value
+      };
+      if (!nv.titre) { alert("Le titre ne peut pas être vide."); return; }
+      const btn = document.getElementById('btn-edit-save');
+      btn.disabled = true; btn.textContent = '⏳...';
+      try {
+        const res = await envoyerAuSheet({ action: "modifier", isbn: bd.isbn, zoneActuelle: ancienneZone, ...nv });
+        const err = verifierReponse(res);
+        if (err) { afficherMessage("❌ " + err, "#f8d7da", "#721c24"); btn.disabled = false; btn.textContent = '💾 Enregistrer'; return; }
+        Object.assign(bd, nv);
+        fermerEditionBD();
+        afficherMessage("✅ BD modifiée sur Google Sheets !", "#d4edda", "#155724");
+        rafraichirApresEdition(nv.zone || ancienneZone);
+      } catch (e) {
+        afficherMessage("❌ Pas de réponse du script Google : modification non enregistrée.", "#f8d7da", "#721c24");
+      }
+      btn.disabled = false; btn.textContent = '💾 Enregistrer';
+    }
+
+    async function supprimerBD() {
+      const bd = bdEnEdition;
+      if (!bd) return;
+      if (!confirm(`Supprimer définitivement « ${bd.titre || 'cette BD'} » du stock ?`)) return;
+      const zone = bd.zone || '';
+      const btn = document.getElementById('btn-edit-del');
+      btn.disabled = true; btn.textContent = '⏳...';
+      try {
+        const res = await envoyerAuSheet({ action: "supprimer", isbn: bd.isbn, zone: zone });
+        const err = verifierReponse(res);
+        if (err) { afficherMessage("❌ " + err, "#f8d7da", "#721c24"); btn.disabled = false; btn.textContent = '🗑️ Supprimer'; return; }
+        stockCache = stockCache.filter(b => b !== bd);
+        fermerEditionBD();
+        afficherMessage("🗑️ BD supprimée de Google Sheets.", "#d4edda", "#155724");
+        rafraichirApresEdition(zone);
+      } catch (e) {
+        afficherMessage("❌ Pas de réponse du script Google : suppression non effectuée.", "#f8d7da", "#721c24");
+      }
+      btn.disabled = false; btn.textContent = '🗑️ Supprimer';
+    }
+
+    // Localiser une BD depuis "Mon Stock" vers "Ma Bibliothèque" avec clignotement
+    function localiserDansBiblio(zoneId, titreBD) {
+      if (!zoneId || zoneId.trim() === "") {
+        alert("Cette BD n'a pas encore de zone attribuée dans votre bibliothèque.");
+        return;
+      }
+      const cleanZone = zoneId.trim().toUpperCase();
+      switchTab('biblio');
+
+      // Déclencher le clignotement sur la zone
+      arreterClignotement();
+      const rect = document.getElementById('rect-zone-' + cleanZone);
+      if (rect) {
+        voirPlanComplet(cleanZone);
+        rect.classList.add('blinking');
+        const banner = document.getElementById('biblio-highlight-banner');
+        document.getElementById('biblio-highlight-text').innerHTML = `📍 <strong>${titreBD}</strong> se trouve en zone <strong>${cleanZone}</strong>`;
+        banner.classList.remove('hidden');
+        cliquerZoneBiblio(cleanZone, true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        alert("La zone « " + cleanZone + " » ne correspond pas au plan actuel.");
+      }
+    }
+
+    function arreterClignotement() {
+      document.querySelectorAll('#biblio-svg .cell').forEach(r => r.classList.remove('blinking'));
+      document.getElementById('biblio-highlight-banner').classList.add('hidden');
+    }
+
+    function utiliserZonePourAjout() {
+      if (!zoneSelectionnee) return;
+      switchTab('ajout');
+      document.getElementById('zone-ajout').value = zoneSelectionnee;
+      afficherMessage(`Zone ${zoneSelectionnee} présélectionnée pour votre prochain ajout !`, "#d4edda", "#155724");
+    }
+
+    function setTodayDate() {
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('date-mouvement').value = today;
+    }
+    setTodayDate();
+
+    const html5QrcodeScanner = new Html5QrcodeScanner("reader", { 
+      fps: 10, 
+      qrbox: { width: 250, height: 120 },
+      formatsToSupport: [ Html5QrcodeSupportedFormats.EAN_13 ]
+    });
+
+    html5QrcodeScanner.render((decodedText) => {
+      if (navigator.vibrate) navigator.vibrate(100);
+      
+      if (ongletActif === 'ajout') {
+        document.getElementById('isbn').value = decodedText;
+        rechercherBD(decodedText);
+      } else if (ongletActif === 'pret') {
+        document.getElementById('isbn-pret').value = decodedText;
+        afficherMessage("ISBN scanné : " + decodedText, "#d4edda", "#155724");
+      }
+    });
+
+    async function rechercherBD(isbn) {
+      isbn = isbn.replace(/[^0-9X]/gi, '');
+      if (isbn.length < 10) return;
+
+      afficherMessage("Recherche des infos et de la couverture...", "#fff3cd", "#856404");
+      document.getElementById('preview-container').classList.add('hidden');
+      document.getElementById('couverture-url').value = "";
+
+      try {
+        let res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+        let data = await res.json();
+
+        if (data.totalItems > 0) {
+          let info = data.items[0].volumeInfo;
+          document.getElementById('titre').value = info.title || "";
+          document.getElementById('auteur').value = info.authors ? info.authors.join(", ") : "";
+          document.getElementById('editeur').value = info.publisher || "";
+          
+          let imgUrl = "";
+          if (info.imageLinks) {
+            imgUrl = (info.imageLinks.thumbnail || info.imageLinks.smallThumbnail || "").replace("http://", "https://");
+          }
+          if (!imgUrl) {
+            imgUrl = `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
+          }
+          appliquerMiniature(imgUrl);
+          afficherMessage("BD trouvée !", "#d4edda", "#155724");
+          return;
+        }
+
+        let resOL = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
+        let dataOL = await resOL.json();
+        let bookKey = `ISBN:${isbn}`;
+
+        if (dataOL[bookKey]) {
+          let infoOL = dataOL[bookKey];
+          document.getElementById('titre').value = infoOL.title || "";
+          document.getElementById('auteur').value = infoOL.authors ? infoOL.authors.map(a => a.name).join(", ") : "";
+          document.getElementById('editeur').value = infoOL.publishers ? infoOL.publishers[0].name : "";
+          
+          let imgUrl = infoOL.cover ? (infoOL.cover.medium || infoOL.cover.small || "") : "";
+          appliquerMiniature(imgUrl);
+          afficherMessage("BD trouvée (Open Library) !", "#d4edda", "#155724");
+        } else {
+          afficherMessage("BD inconnue dans les bases. Saisissez les infos à la main.", "#f8d7da", "#721c24");
+        }
+      } catch (e) {
+        afficherMessage("Erreur de connexion aux bases de données.", "#f8d7da", "#721c24");
+      }
+    }
+
+    function appliquerMiniature(url) {
+      if (!url) return;
+      const img = document.getElementById('preview-img');
+      img.onload = function() {
+        document.getElementById('preview-container').classList.remove('hidden');
+        document.getElementById('couverture-url').value = url;
+      };
+      img.onerror = function() {
+        document.getElementById('preview-container').classList.add('hidden');
+        document.getElementById('couverture-url').value = "";
+      };
+      img.src = url;
+    }
+
+    // Ajout au stock (avec Zone en Colonne L)
+    async function envoyerAjout() {
+      const payload = {
+        action: "ajouter",
+        isbn: document.getElementById('isbn').value,
+        titre: document.getElementById('titre').value,
+        auteur: document.getElementById('auteur').value,
+        editeur: document.getElementById('editeur').value,
+        serie: document.getElementById('serie').value,
+        couverture: document.getElementById('couverture-url').value,
+        commentaire: document.getElementById('commentaire-ajout').value,
+        zone: document.getElementById('zone-ajout').value
+      };
+
+      if (!payload.isbn || !payload.titre) {
+        alert("Veuillez renseigner au minimum l'ISBN et le Titre.");
+        return;
+      }
+
+      await requeteSheet(payload, "btn-ajouter", "BD ajoutée à votre Google Sheet !");
+      ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout'].forEach(id => document.getElementById(id).value = "");
+      document.getElementById('preview-container').classList.add('hidden');
+      stockCache = [];
+    }
+
+    // Mouvement Prêt / Retour
+    async function envoyerMouvement() {
+      const rawDate = document.getElementById('date-mouvement').value;
+      const formattedDate = rawDate ? rawDate.split('-').reverse().join('/') : new Date().toLocaleDateString("fr-FR");
+
+      const payload = {
+        action: "mouvement",
+        isbn: document.getElementById('isbn-pret').value,
+        type: document.getElementById('type-mouvement').value,
+        emprunteur: document.getElementById('emprunteur').value,
+        date: formattedDate
+      };
+
+      if (!payload.isbn) {
+        alert("Veuillez scanner ou saisir l'ISBN de la BD.");
+        return;
+      }
+      if (payload.type === "sortie" && !payload.emprunteur) {
+        alert("Veuillez indiquer le nom de l'emprunteur.");
+        return;
+      }
+
+      const msgSucces = payload.type === "sortie" 
+        ? "Sortie enregistrée pour " + payload.emprunteur + " (" + formattedDate + ")"
+        : "Retour en stock enregistré (" + formattedDate + ") !";
+
+      await requeteSheet(payload, "btn-pret", msgSucces);
+      document.getElementById('isbn-pret').value = "";
+      document.getElementById('emprunteur').value = "";
+      setTodayDate();
+      stockCache = [];
+    }
+
+    async function sauvegarderCommentaire(event, isbn, index) {
+      event.stopPropagation(); // Empêche d'ouvrir la bibliothèque en cliquant sur OK
+      const input = document.getElementById('input-comm-' + index);
+      const btn = document.getElementById('btn-comm-' + index);
+      const nouveauCommentaire = input.value.trim();
+
+      btn.disabled = true;
+      btn.innerText = "⏳...";
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "commentaire",
+            isbn: isbn,
+            commentaire: nouveauCommentaire
+          })
+        });
+
+        const bd = stockCache.find(item => item.isbn === isbn);
+        if (bd) bd.commentaire = nouveauCommentaire;
+        
+        afficherMessage("✅ Commentaire enregistré sur Google Sheets !", "#d4edda", "#155724");
+        filtrerStock();
+      } catch (e) {
+        afficherMessage("❌ Erreur lors de l'enregistrement du commentaire.", "#f8d7da", "#721c24");
+        btn.disabled = false;
+        btn.innerText = "💾 OK";
+      }
+    }
+
+    function ouvrirEditionCommentaire(event, index) {
+      event.stopPropagation(); // Empêche d'ouvrir la bibliothèque en modifiant le commentaire
+      document.getElementById('comm-view-' + index).classList.add('hidden');
+      document.getElementById('comm-edit-' + index).classList.remove('hidden');
+      document.getElementById('input-comm-' + index).focus();
+    }
+
+    async function requeteSheet(payload, btnId, messageConfirmation) {
+      const btn = document.getElementById(btnId);
+      btn.disabled = true;
+      afficherMessage("Enregistrement sur Google Sheets...", "#fff3cd", "#856404");
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        
+        afficherMessage("✅ " + messageConfirmation, "#d4edda", "#155724");
+      } catch (error) {
+        afficherMessage("❌ Erreur réseau : vérifiez votre connexion internet.", "#f8d7da", "#721c24");
+      }
+      btn.disabled = false;
+    }
+
+    function chargerStock(callbackApresChargement = null) {
+      const container = document.getElementById('liste-bd');
+      if (container) {
+        container.innerHTML = '<p style="text-align:center; color:#856404;">⏳ Chargement de vos BD depuis Google Sheets...</p>';
+      }
+
+      const ancienScript = document.getElementById('jsonp-stock');
+      if (ancienScript) ancienScript.remove();
+
+      window.recevoirStock = function(data) {
+        stockCache = data.reverse();
+        if (typeof majBadgesModules === 'function') majBadgesModules();
+        mettreAJourStats();
+        filtrerStock();
+        if (callbackApresChargement) callbackApresChargement();
+      };
+
+      const script = document.createElement('script');
+      script.id = 'jsonp-stock';
+      script.src = SCRIPT_URL + '?callback=recevoirStock&t=' + Date.now();
+      script.onerror = function() {
+        if (container) {
+          container.innerHTML = '<p style="text-align:center; color:#721c24;">❌ Impossible de lire le stock. Vérifiez le redéploiement en « Nouvelle version » dans Apps Script.</p>';
+        }
+      };
+      document.body.appendChild(script);
+    }
+
+    function mettreAJourStats() {
+      const total = stockCache.length;
+      const prete = stockCache.filter(bd => bd.statut === "Prêté").length;
+      const dispo = total - prete;
+
+      document.getElementById('stat-total').innerText = total;
+      document.getElementById('stat-dispo').innerText = dispo;
+      document.getElementById('stat-prete').innerText = prete;
+    }
+
+    // Valeurs distinctes (auteur / éditeur / commentaire) : liste cliquable puis filtre sur la valeur choisie
+
+    function echapperHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function changerScope() { valeurScope = null; filtrerStock(); }
+    function rechercheSaisie() { valeurScope = null; filtrerStock(); }
+    function retourValeurs() { valeurScope = null; filtrerStock(); }
+    function choisirValeur(i) {
+      valeurScope = valeursListe[i];
+      filtrerStock();
+      document.getElementById('valeurs-scope').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // ----- Aides d'affichage (cartes, menus, filtres) -----
+    function initialesTitre(t) {
+      const mots = (t || '?').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).filter(Boolean);
+      return ((mots[0] || '?')[0] + ((mots[1] || '')[0] || '')).toUpperCase();
+    }
+    function couleurTitre(t) {
+      let n = 0; for (const c of (t || '')) n = (n * 31 + c.charCodeAt(0)) % 360;
+      return `hsl(${n}, 42%, 48%)`;
+    }
+    function coverFallback(img) {
+      const d = document.createElement('div');
+      d.className = 'bd-cover-placeholder';
+      d.style.background = img.dataset.col || '#888';
+      d.textContent = img.dataset.ini || '?';
+      img.replaceWith(d);
+    }
+    function fermerMenusCartes() {
+      document.querySelectorAll('.card-menu').forEach(m => m.classList.add('hidden'));
+      document.querySelectorAll('.bd-card.menu-ouvert').forEach(c => c.classList.remove('menu-ouvert'));
+    }
+    function toggleMenuCarte(event, idx) {
+      event.stopPropagation();
+      const m = document.getElementById('menu-' + idx);
+      const etaitOuvert = !m.classList.contains('hidden');
+      fermerMenusCartes();
+      if (!etaitOuvert) { m.classList.remove('hidden'); m.closest('.bd-card').classList.add('menu-ouvert'); }
+    }
+    document.addEventListener('click', fermerMenusCartes);
+    function basculerFiltres() { document.getElementById('filtres-avances').classList.toggle('hidden'); }
+    function majIndicateurFiltres() {
+      const actif = document.getElementById('search-scope').value !== 'tous' || document.getElementById('filter-statut').value !== 'tous' || document.getElementById('sort-stock').value !== 'recent';
+      document.getElementById('btn-filtres').classList.toggle('actif', actif);
+    }
+
+    function filtrerStock() {
+      const recherche = document.getElementById('search-stock').value.toLowerCase();
+      const filtreStatut = document.getElementById('filter-statut').value;
+      const critereTri = document.getElementById('sort-stock').value;
+      const container = document.getElementById('liste-bd');
+      majIndicateurFiltres();
+
+      const scopeSel = document.getElementById('search-scope').value;
+      const champ = (scopeSel === 'auteur' || scopeSel === 'editeur' || scopeSel === 'commentaire') ? scopeSel : null;
+      const libelles = { auteur: ['Auteur', 'auteurs'], editeur: ['Éditeur', 'éditeurs'], commentaire: ['Commentaire', 'commentaires'] };
+      const panneau = document.getElementById('valeurs-scope');
+      const norm = s => (s || '').toString().trim().toLowerCase();
+      const statutOk = bd => (filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
+        : (filtreStatut === "avec_commentaire" ? !!(bd.commentaire && bd.commentaire.trim()) : true);
+
+      if (!champ) { panneau.innerHTML = ''; panneau.classList.add('hidden'); }
+      else panneau.classList.remove('hidden');
+
+      // Mode liste des valeurs différentes
+      if (champ && valeurScope === null) {
+        const map = new Map();
+        stockCache.forEach(bd => {
+          if (!statutOk(bd)) return;
+          const brut = (bd[champ] || '').toString().trim();
+          if (!brut && champ === 'commentaire') return;
+          const k = norm(brut);
+          if (!map.has(k)) map.set(k, { label: brut, n: 0, formes: {} });
+          const e = map.get(k); e.n++; e.formes[brut] = (e.formes[brut] || 0) + 1;
+        });
+        // Libellé affiché : la graphie la plus fréquente (à égalité, celle avec majuscule)
+        map.forEach(e => {
+          e.label = Object.keys(e.formes).sort((x, y) => (e.formes[y] - e.formes[x]) || ((y[0] === (y[0] || '').toUpperCase()) - (x[0] === (x[0] || '').toUpperCase())))[0];
+        });
+        const vals = [...map.values()]
+          .filter(v => recherche === '' || norm(v.label).includes(recherche))
+          .sort((a, b) => (!a.label && b.label) ? 1 : (a.label && !b.label) ? -1 : a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }));
+        valeursListe = vals.map(v => v.label);
+        panneau.innerHTML = `<div class="valeurs-info">${vals.length} ${libelles[champ][1]} différent(s) — touchez pour afficher les BD concernées</div>` +
+          `<div class="valeurs-grid">` + vals.map((v, i) =>
+            `<button class="valeur-chip" onclick="choisirValeur(${i})"><span class="vtxt">${echapperHtml(v.label) || '(non renseigné)'}</span><span class="vn">${v.n}</span></button>`).join('') + `</div>`;
+        container.innerHTML = vals.length ? '' : '<p style="text-align:center; color:#777;">Aucune valeur trouvée.</p>';
+        return;
+      }
+
+      let resultats = stockCache.filter(bd => {
+        let matchStatut = true;
+        if (filtreStatut === "En stock" || filtreStatut === "Prêté") {
+          matchStatut = (bd.statut === filtreStatut);
+        } else if (filtreStatut === "avec_commentaire") {
+          matchStatut = (bd.commentaire && bd.commentaire.trim() !== "");
+        }
+
+        if (champ && valeurScope !== null) return matchStatut && norm(bd[champ]) === norm(valeurScope);
+        const scope = document.getElementById('search-scope').value;
+        let texteComplet;
+        if (scope === 'titre') texteComplet = `${bd.titre} ${bd.serie || ""}`;
+        else if (scope === 'auteur') texteComplet = `${bd.auteur || ""}`;
+        else if (scope === 'editeur') texteComplet = `${bd.editeur || ""}`;
+        else if (scope === 'commentaire') texteComplet = `${bd.commentaire || ""}`;
+        else texteComplet = `${bd.titre} ${bd.auteur} ${bd.editeur} ${bd.serie} ${bd.emprunteur} ${bd.isbn} ${bd.commentaire || ""} ${bd.zone || ""}`;
+        texteComplet = texteComplet.toLowerCase();
+        // Champ ciblé sans texte saisi : n'afficher que les BD où ce champ est renseigné
+        if (scope === 'commentaire' && recherche === '' && !(bd.commentaire && bd.commentaire.trim())) return false;
+        const matchTexte = texteComplet.includes(recherche);
+        return matchStatut && matchTexte;
+      });
+
+      if (critereTri !== "recent") {
+        resultats = [...resultats].sort((a, b) => {
+          const valA = (a[critereTri] || "").toString().trim();
+          const valB = (b[critereTri] || "").toString().trim();
+          if (!valA && valB) return 1;
+          if (valA && !valB) return -1;
+          return valA.localeCompare(valB, 'fr', { sensitivity: 'base' });
+        });
+      }
+
+      if (champ && valeurScope !== null) {
+        panneau.innerHTML = `<div class="valeur-active"><span>${libelles[champ][0]} : <b>${echapperHtml(valeurScope) || '(non renseigné)'}</b> — ${resultats.length} BD</span><button onclick="retourValeurs()">✖ Retour</button></div>`;
+      }
+
+      if (resultats.length === 0) {
+        container.innerHTML = '<p style="text-align:center; color:#777;">Aucune BD trouvée.</p>';
+        return;
+      }
+
+      let dernierGroupe = null;
+      container.innerHTML = resultats.map((bd, idx) => {
+        let entete = '';
+        if (critereTri === 'auteur' || critereTri === 'editeur') {
+          const g = (bd[critereTri] || '').toString().trim() || (critereTri === 'auteur' ? 'Auteur inconnu' : 'Éditeur inconnu');
+          if (g !== dernierGroupe) { entete = `<div class="groupe-titre">${critereTri === 'auteur' ? '✍️' : '🏢'} ${g}</div>`; dernierGroupe = g; }
+        }
+        const estPrete = bd.statut === "Prêté";
+        const imgUrl = bd.couverture || (bd.isbn ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-M.jpg?default=false` : "");
+        const ini = initialesTitre(bd.titre), col = couleurTitre(bd.titre);
+        const coverHtml = imgUrl
+          ? `<img class="bd-cover" src="${imgUrl}" alt="" loading="lazy" data-ini="${ini}" data-col="${col}" onerror="coverFallback(this)">`
+          : `<div class="bd-cover-placeholder" style="background:${col}">${ini}</div>`;
+
+        const commTexte = (bd.commentaire || "").replace(/"/g, '&quot;');
+        const hasComment = commTexte.length > 0;
+        const zoneSafe = (bd.zone || "").replace(/'/g, "\\'");
+        const titreSafe = (bd.titre || "Cette BD").replace(/'/g, "\\'");
+        const zoneRaw = bd.zone || '';
+
+        return entete + `
+          <div class="bd-card ${estPrete ? 'prete' : ''}" onclick="localiserDansBiblio('${zoneSafe}', '${titreSafe}')">
+            ${coverHtml}
+            <div class="bd-info">
+              ${bd.serie ? `<div class="bd-serie">${bd.serie}</div>` : ''}
+              <div class="bd-title">${bd.titre || 'Sans titre'}</div>
+              <div class="bd-meta">${bd.auteur || 'Auteur inconnu'} · ${bd.editeur || 'Éditeur inconnu'}</div>
+              <div class="bd-badges">
+                ${estPrete ? `<span class="badge badge-prete">📤 Prêté à ${bd.emprunteur || '?'}</span>` : `<span class="badge badge-stock">✅ En stock</span>`}
+                ${bd.zone ? `<span class="bd-zone-pill">📍 ${bd.zone}</span>` : ''}
+              </div>
+              <div class="comment-box" onclick="event.stopPropagation()">
+                <div id="comm-view-${idx}">${hasComment ? `<div class="comment-display">💬 ${bd.commentaire}</div>` : ''}</div>
+                <div id="comm-edit-${idx}" class="comment-edit-row hidden">
+                  <input type="text" id="input-comm-${idx}" value="${commTexte}" placeholder="Votre note sur cette BD...">
+                  <button class="btn-save-comment" id="btn-comm-${idx}" onclick="sauvegarderCommentaire(event, '${bd.isbn}', ${idx})">💾 OK</button>
+                </div>
+              </div>
+            </div>
+            <button class="card-menu-btn" onclick="toggleMenuCarte(event, ${idx})" aria-label="Actions">⋯</button>
+            <div class="card-menu hidden" id="menu-${idx}" onclick="event.stopPropagation()">
+              <button onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}')">✏️ Modifier la fiche</button>
+              <button onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}'); choisirMouvement('${estPrete ? 'entree' : 'sortie'}')">${estPrete ? '📥 Enregistrer le retour' : '📤 Prêter cette BD'}</button>
+              ${bd.zone ? `<button onclick="fermerMenusCartes(); localiserDansBiblio('${zoneSafe}', '${titreSafe}')">📍 Localiser</button>` : ''}
+              <button onclick="fermerMenusCartes(); ouvrirEditionCommentaire(event, ${idx})">💬 ${hasComment ? 'Modifier' : 'Ajouter'} le commentaire</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function preparerMouvement(event, isbn, type) {
+      event.stopPropagation();
+      switchTab('pret');
+      document.getElementById('isbn-pret').value = isbn;
+      document.getElementById('type-mouvement').value = type;
+      toggleEmprunteur();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function switchTab(tab) {
+      ongletActif = tab;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById('tab-' + tab).classList.add('active');
+      
+      document.getElementById('form-ajout').classList.toggle('hidden', tab !== 'ajout');
+      document.getElementById('form-pret').classList.toggle('hidden', tab !== 'pret');
+      document.getElementById('view-stock').classList.toggle('hidden', tab !== 'stock');
+      document.getElementById('view-biblio').classList.toggle('hidden', tab !== 'biblio');
+      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio');
+      document.getElementById('status').style.display = 'none';
+
+      if (tab === 'biblio') majBadgesModules();
+      if ((tab === 'stock' || tab === 'biblio') && stockCache.length === 0) {
+        chargerStock(() => {
+          if (tab === 'biblio') majBadgesModules();
+          if (tab === 'biblio' && zoneSelectionnee) cliquerZoneBiblio(zoneSelectionnee);
+        });
+      }
+    }
+
+    setTimeout(() => majSliderPret(), 0);
+
+    function majSliderPret() {
+      const sortie = document.getElementById('type-mouvement').value === 'sortie';
+      const knob = document.getElementById('pt-knob');
+      knob.style.left = sortie ? 'calc(50%)' : '3px';
+      knob.style.background = sortie ? '#e67e22' : '#27ae60';
+      document.getElementById('pt-opt-entree').classList.toggle('on', !sortie);
+      document.getElementById('pt-opt-sortie').classList.toggle('on', sortie);
+    }
+    function choisirTypePret(t) {
+      document.getElementById('type-mouvement').value = t;
+      toggleEmprunteur();
+    }
+
+    function toggleEmprunteur() {
+      majSliderPret();
+      const type = document.getElementById('type-mouvement').value;
+      document.getElementById('bloc-emprunteur').style.display = (type === 'sortie') ? 'block' : 'none';
+      document.getElementById('label-date').innerText = (type === 'sortie') ? 'Date de sortie' : 'Date de retour (entrée)';
+    }
+
+    function afficherMessage(texte, bg, color) {
+      const st = document.getElementById('status');
+      st.innerText = texte;
+      st.style.backgroundColor = bg;
+      st.style.color = color;
+      st.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { st.style.display = 'none'; }, 5000);
+    }
+  </script>
+</body>
+</html>
