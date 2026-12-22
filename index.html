@@ -290,8 +290,8 @@
 
   <!-- ONGLET 1 : AJOUT AU STOCK -->
   <div id="form-ajout" class="card">
-    <label>Code-barres (ISBN)</label>
-    <input type="text" id="isbn" placeholder="Scannez ou tapez l'ISBN..." onchange="rechercherBD(this.value)">
+    <label>Code-barres (ISBN / EAN)</label>
+    <input type="text" id="isbn" placeholder="Scannez ou tapez le code-barres..." onchange="rechercherBD(this.value)">
 
     <div id="preview-container" class="preview-box hidden">
       <img id="preview-img" src="" alt="Couverture">
@@ -299,10 +299,10 @@
     </div>
     <input type="hidden" id="couverture-url">
 
-    <label>Titre de l'album</label>
+    <label>Titre (album, livre ou CD)</label>
     <input type="text" id="titre" placeholder="Titre automatique ou manuel">
 
-    <label>Auteur(s)</label>
+    <label>Auteur(s) / Artiste</label>
     <input type="text" id="auteur" placeholder="Scénariste / Dessinateur">
 
     <label>Éditeur</label>
@@ -732,7 +732,7 @@
 
       <div style="font-weight:bold; color:#2c3e50; margin-top:4px;">✏️ Modifier la fiche</div>
       <label>Titre</label><input type="text" id="edit-titre">
-      <label>Auteur(s)</label><input type="text" id="edit-auteur">
+      <label>Auteur(s) / Artiste</label><input type="text" id="edit-auteur">
       <label>Éditeur</label><input type="text" id="edit-editeur">
       <label>Série / Tome</label><input type="text" id="edit-serie">
       <label>Zone dans la bibliothèque</label><select id="edit-zone"></select>
@@ -1164,7 +1164,7 @@
     const html5QrcodeScanner = new Html5QrcodeScanner("reader", { 
       fps: 10, 
       qrbox: { width: 250, height: 120 },
-      formatsToSupport: [ Html5QrcodeSupportedFormats.EAN_13 ]
+      formatsToSupport: [ Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.UPC_A ]
     });
 
     html5QrcodeScanner.render((decodedText) => {
@@ -1179,54 +1179,128 @@
       }
     });
 
-    async function rechercherBD(isbn) {
-      isbn = isbn.replace(/[^0-9X]/gi, '');
-      if (isbn.length < 10) return;
+    // ===== Recherche multi-bases (livres/BD puis CD) =====
+    // Jeton Discogs facultatif (gratuit sur discogs.com/settings/developers). Laisser vide pour désactiver.
+    const DISCOGS_TOKEN = "";
+
+    async function fetchJSON(url, ms = 8000) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const r = await fetch(url, { signal: ctrl.signal });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return await r.json();
+      } finally { clearTimeout(t); }
+    }
+    async function fetchTexte(url, ms = 8000) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const r = await fetch(url, { signal: ctrl.signal });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return await r.text();
+      } finally { clearTimeout(t); }
+    }
+
+    // --- Livres / BD ---
+    async function chercherGoogleBooks(code) {
+      const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=isbn:${code}`);
+      if (!(d.totalItems > 0)) return null;
+      const i = d.items[0].volumeInfo;
+      let img = i.imageLinks ? (i.imageLinks.thumbnail || i.imageLinks.smallThumbnail || "").replace("http://", "https://") : "";
+      if (!img) img = `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`;
+      return { titre: i.title || "", auteur: (i.authors || []).join(", "), editeur: i.publisher || "", img, source: "Google Books" };
+    }
+    async function chercherOpenLibrary(code) {
+      const d = await fetchJSON(`https://openlibrary.org/api/books?bibkeys=ISBN:${code}&format=json&jscmd=data`);
+      const i = d[`ISBN:${code}`];
+      if (!i) return null;
+      return {
+        titre: i.title || "",
+        auteur: (i.authors || []).map(a => a.name).join(", "),
+        editeur: i.publishers && i.publishers[0] ? i.publishers[0].name : "",
+        img: i.cover ? (i.cover.medium || i.cover.small || "") : `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`,
+        source: "Open Library"
+      };
+    }
+    async function chercherBnF(code) {
+      const q = encodeURIComponent(`bib.isbn adj "${code}"`);
+      const xml = await fetchTexte(`https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=${q}&recordSchema=dublincore&maximumRecords=1`);
+      const doc = new DOMParser().parseFromString(xml, "text/xml");
+      const get = (tag) => Array.from(doc.getElementsByTagName(tag)).map(n => n.textContent.trim()).filter(Boolean);
+      const titres = get("dc:title");
+      if (!titres.length) return null;
+      const titre = titres[0].split(" / ")[0].trim();
+      const auteurs = get("dc:creator").map(c => c.replace(/\s*\(.*?\)\.?.*$/, "").trim());
+      const editeur = (get("dc:publisher")[0] || "").replace(/\s*\(.*$/, "").replace(/,$/, "").trim();
+      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "BnF" };
+    }
+
+    // --- CD / musique ---
+    async function chercherMusicBrainz(code) {
+      const sans0 = code.length === 13 && code[0] === "0" ? code.slice(1) : code;
+      const q = encodeURIComponent(sans0 !== code ? `barcode:${code} OR barcode:${sans0}` : `barcode:${code}`);
+      const d = await fetchJSON(`https://musicbrainz.org/ws/2/release/?query=${q}&fmt=json&limit=1`);
+      const r = d.releases && d.releases[0];
+      if (!r) return null;
+      const artiste = (r["artist-credit"] || []).map(a => (a.name || (a.artist && a.artist.name) || "") + (a.joinphrase || "")).join("").trim();
+      const label = r["label-info"] && r["label-info"][0] && r["label-info"][0].label ? r["label-info"][0].label.name : "";
+      return { titre: r.title || "", auteur: artiste, editeur: label || "", img: `https://coverartarchive.org/release/${r.id}/front-250`, source: "MusicBrainz" };
+    }
+    async function chercherDiscogs(code) {
+      if (!DISCOGS_TOKEN) return null;
+      const d = await fetchJSON(`https://api.discogs.com/database/search?barcode=${code}&type=release&per_page=1&token=${DISCOGS_TOKEN}`);
+      const r = d.results && d.results[0];
+      if (!r) return null;
+      const m = (r.title || "").split(" - ");
+      return {
+        titre: m.length > 1 ? m.slice(1).join(" - ") : r.title,
+        auteur: m.length > 1 ? m[0] : "",
+        editeur: r.label ? r.label[0] : "",
+        img: r.cover_image || r.thumb || "",
+        source: "Discogs"
+      };
+    }
+    // --- Produits généraux (dernier recours, quota gratuit limité) ---
+    async function chercherUPCitemdb(code) {
+      const d = await fetchJSON(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`);
+      const i = d.items && d.items[0];
+      if (!i) return null;
+      return { titre: i.title || "", auteur: i.brand || "", editeur: "", img: (i.images && i.images[0] || "").replace("http://", "https://"), source: "UPCitemdb" };
+    }
+
+    async function rechercherBD(code) {
+      code = code.replace(/[^0-9X]/gi, '');
+      if (code.length < 8) return;
 
       afficherMessage("Recherche des infos et de la couverture...", "#fff3cd", "#856404");
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
 
-      try {
-        let res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-        let data = await res.json();
+      // Codes 978/979 = livres/BD (ISBN) ; sinon on commence par la musique.
+      const estLivre = /^(978|979)/.test(code) || code.length === 10;
+      const livres = [chercherGoogleBooks, chercherOpenLibrary, chercherBnF];
+      const musique = [chercherMusicBrainz, chercherDiscogs];
+      const sources = (estLivre ? [...livres, ...musique] : [...musique, ...livres]).concat([chercherUPCitemdb]);
 
-        if (data.totalItems > 0) {
-          let info = data.items[0].volumeInfo;
-          document.getElementById('titre').value = info.title || "";
-          document.getElementById('auteur').value = info.authors ? info.authors.join(", ") : "";
-          document.getElementById('editeur').value = info.publisher || "";
-          
-          let imgUrl = "";
-          if (info.imageLinks) {
-            imgUrl = (info.imageLinks.thumbnail || info.imageLinks.smallThumbnail || "").replace("http://", "https://");
+      let erreurs = 0;
+      for (const chercher of sources) {
+        try {
+          const r = await chercher(code);
+          if (r && r.titre) {
+            document.getElementById('titre').value = r.titre;
+            document.getElementById('auteur').value = r.auteur || "";
+            document.getElementById('editeur').value = r.editeur || "";
+            appliquerMiniature(r.img);
+            afficherMessage(`Trouvé (${r.source}) !`, "#d4edda", "#155724");
+            return;
           }
-          if (!imgUrl) {
-            imgUrl = `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
-          }
-          appliquerMiniature(imgUrl);
-          afficherMessage("BD trouvée !", "#d4edda", "#155724");
-          return;
-        }
-
-        let resOL = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
-        let dataOL = await resOL.json();
-        let bookKey = `ISBN:${isbn}`;
-
-        if (dataOL[bookKey]) {
-          let infoOL = dataOL[bookKey];
-          document.getElementById('titre').value = infoOL.title || "";
-          document.getElementById('auteur').value = infoOL.authors ? infoOL.authors.map(a => a.name).join(", ") : "";
-          document.getElementById('editeur').value = infoOL.publishers ? infoOL.publishers[0].name : "";
-          
-          let imgUrl = infoOL.cover ? (infoOL.cover.medium || infoOL.cover.small || "") : "";
-          appliquerMiniature(imgUrl);
-          afficherMessage("BD trouvée (Open Library) !", "#d4edda", "#155724");
-        } else {
-          afficherMessage("BD inconnue dans les bases. Saisissez les infos à la main.", "#f8d7da", "#721c24");
-        }
-      } catch (e) {
+        } catch (e) { erreurs++; }
+      }
+      if (erreurs === sources.length) {
         afficherMessage("Erreur de connexion aux bases de données.", "#f8d7da", "#721c24");
+      } else {
+        afficherMessage("Inconnu dans les bases. Saisissez les infos à la main.", "#f8d7da", "#721c24");
       }
     }
 
