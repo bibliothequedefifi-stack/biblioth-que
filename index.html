@@ -299,8 +299,13 @@
     </div>
     <input type="hidden" id="couverture-url">
 
+    <label>Type de support</label>
+    <select id="type-ajout"></select>
+
     <label>Titre (album, livre ou CD)</label>
     <input type="text" id="titre" placeholder="Titre automatique ou manuel">
+    <button type="button" onclick="rechercherParTitre()" style="margin-top:6px;padding:8px 12px;border:1px solid #bbb;border-radius:8px;background:#f4f4f4;color:#222;cursor:pointer;font-size:0.9em;">🔎 Chercher par titre</button>
+    <div id="resultats-titre" style="font-size:0.9em;color:#777;"></div>
 
     <label>Auteur(s) / Artiste</label>
     <input type="text" id="auteur" placeholder="Scénariste / Dessinateur">
@@ -319,12 +324,18 @@
     <label>Commentaire (Optionnel)</label>
     <input type="text" id="commentaire-ajout" placeholder="Ex: Édition originale, dédicacé, état...">
 
+    <label>Commentaire 2 (Optionnel)</label>
+    <input type="text" id="commentaire2-ajout">
+
+    <label>Commentaire 3 (Optionnel)</label>
+    <input type="text" id="commentaire3-ajout">
+
     <button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button>
   </div>
 
   <!-- ONGLET 2 : PRÊTS (SORTIE / ENTRÉE) -->
   <div id="form-pret" class="card hidden">
-    <label>Code-barres (ISBN) de la BD</label>
+    <label>Code-barres (ISBN / EAN)</label>
     <input type="text" id="isbn-pret" placeholder="Scannez ou saisissez l'ISBN...">
 
     <label>Type de mouvement</label>
@@ -372,6 +383,9 @@
           <option value="editeur">Chercher dans : Éditeur</option>
           <option value="commentaire">Chercher dans : Commentaire</option>
         </select>
+      </div>
+      <div class="filters-row">
+        <select id="filter-type" onchange="filtrerStock()"></select>
       </div>
       <div class="filters-row">
         <select id="filter-statut" onchange="filtrerStock()">
@@ -710,11 +724,11 @@
   <!-- FENÊTRE MODIFIER / SUPPRIMER UNE BD -->
   <div id="bd-modal" class="bd-modal hidden" onclick="if(event.target===this) fermerEditionBD()">
     <div class="bd-modal-box">
-      <h3 id="bd-modal-title" style="margin:0 0 4px; color:#2c3e50;">✏️ Modifier la BD</h3>
+      <h3 id="bd-modal-title" style="margin:0 0 4px; color:#2c3e50;">✏️ Modifier la fiche</h3>
       <div id="bd-modal-isbn" style="font-size:0.8em; color:#888;"></div>
 
       <div class="mv-box">
-        <div class="mv-title">🔄 Prêt / retour de cette BD</div>
+        <div class="mv-title">🔄 Prêt / retour de cet article</div>
         <div class="mv-etat" id="mv-etat"></div>
         <div class="mv-switch">
           <div class="mv-knob" id="mv-knob"></div>
@@ -723,7 +737,7 @@
         </div>
         <div id="mv-emprunteur-bloc">
           <label>Nom de l'emprunteur</label>
-          <input type="text" id="mv-emprunteur" placeholder="Qui emprunte cette BD ?">
+          <input type="text" id="mv-emprunteur" placeholder="Qui emprunte cet article ?">
         </div>
         <label>Date</label>
         <input type="date" id="mv-date">
@@ -731,12 +745,15 @@
       </div>
 
       <div style="font-weight:bold; color:#2c3e50; margin-top:4px;">✏️ Modifier la fiche</div>
+      <label>Type de support</label><select id="edit-type"></select>
       <label>Titre</label><input type="text" id="edit-titre">
       <label>Auteur(s) / Artiste</label><input type="text" id="edit-auteur">
       <label>Éditeur</label><input type="text" id="edit-editeur">
       <label>Série / Tome</label><input type="text" id="edit-serie">
       <label>Zone dans la bibliothèque</label><select id="edit-zone"></select>
       <label>Commentaire</label><input type="text" id="edit-commentaire">
+      <label>Commentaire 2</label><input type="text" id="edit-commentaire2">
+      <label>Commentaire 3</label><input type="text" id="edit-commentaire3">
       <div class="bd-modal-btns">
         <button style="background:#27ae60;" id="btn-edit-save" onclick="sauvegarderEditionBD()">💾 Enregistrer</button>
         <button style="background:#e74c3c;" id="btn-edit-del" onclick="supprimerBD()">🗑️ Supprimer</button>
@@ -749,6 +766,22 @@
 
   <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwx5ryznsyoh8za6mhaZbfeFFppQJIsfYaRv8ZpX3iC_fS5MaFYuVfGyZtSEc1YQEOq1A/exec";
+
+    const TYPES = ["BD", "Manga", "Livre", "CD", "Vinyle", "DVD", "Blu-ray", "Jeu vidéo", "Jeu de société", "Autre"];
+    function optionsTypes(placeholder) {
+      return `<option value="">${placeholder}</option>` + TYPES.map(t => `<option value="${t}">${t}</option>`).join('');
+    }
+    (function initTypes() {
+      document.getElementById('type-ajout').innerHTML = optionsTypes("-- Choisir le type --");
+      document.getElementById('edit-type').innerHTML = optionsTypes("-- Non renseigné --");
+      document.getElementById('filter-type').innerHTML = `<option value="tous">Type : Tous</option>` + TYPES.map(t => `<option value="${t}">${t}</option>`).join('') + `<option value="__vide">Type non renseigné</option>`;
+    })();
+    // Type déduit de la base qui a répondu (si la base ne le dit pas, on choisit dans le menu)
+    const TYPE_PAR_SOURCE = {
+      "MusicBrainz": "CD", "iTunes": "CD", "Deezer": "CD", "Spotify": "CD", "Discogs": "CD", "Last.fm": "CD",
+      "iTunes (album)": "CD", "iTunes (film)": "DVD", "TVmaze (série)": "DVD", "TMDB": "DVD", "OMDb": "DVD",
+      "Jikan (manga)": "Manga", "RAWG (jeu)": "Jeu vidéo"
+    };
 
     let ongletActif = 'ajout';
     let stockCache = [];
@@ -973,6 +1006,9 @@
       document.getElementById('edit-editeur').value = bd.editeur || '';
       document.getElementById('edit-serie').value = bd.serie || '';
       document.getElementById('edit-commentaire').value = bd.commentaire || '';
+      document.getElementById('edit-commentaire2').value = bd.commentaire2 || '';
+      document.getElementById('edit-commentaire3').value = bd.commentaire3 || '';
+      document.getElementById('edit-type').value = TYPES.includes(bd.type) ? bd.type : '';
       initMouvementModal(bd);
       document.getElementById('bd-modal').classList.remove('hidden');
     }
@@ -1078,6 +1114,9 @@
         editeur: document.getElementById('edit-editeur').value.trim(),
         serie: document.getElementById('edit-serie').value.trim(),
         commentaire: document.getElementById('edit-commentaire').value.trim(),
+        commentaire2: document.getElementById('edit-commentaire2').value.trim(),
+        commentaire3: document.getElementById('edit-commentaire3').value.trim(),
+        type: document.getElementById('edit-type').value,
         zone: document.getElementById('edit-zone').value
       };
       if (!nv.titre) { alert("Le titre ne peut pas être vide."); return; }
@@ -1089,7 +1128,7 @@
         if (err) { afficherMessage("❌ " + err, "#f8d7da", "#721c24"); btn.disabled = false; btn.textContent = '💾 Enregistrer'; return; }
         Object.assign(bd, nv);
         fermerEditionBD();
-        afficherMessage("✅ BD modifiée sur Google Sheets !", "#d4edda", "#155724");
+        afficherMessage("✅ Fiche modifiée sur Google Sheets !", "#d4edda", "#155724");
         rafraichirApresEdition(nv.zone || ancienneZone);
       } catch (e) {
         afficherMessage("❌ Pas de réponse du script Google : modification non enregistrée.", "#f8d7da", "#721c24");
@@ -1100,7 +1139,7 @@
     async function supprimerBD() {
       const bd = bdEnEdition;
       if (!bd) return;
-      if (!confirm(`Supprimer définitivement « ${bd.titre || 'cette BD'} » du stock ?`)) return;
+      if (!confirm(`Supprimer définitivement « ${bd.titre || 'cet article'} » du stock ?`)) return;
       const zone = bd.zone || '';
       const btn = document.getElementById('btn-edit-del');
       btn.disabled = true; btn.textContent = '⏳...';
@@ -1110,7 +1149,7 @@
         if (err) { afficherMessage("❌ " + err, "#f8d7da", "#721c24"); btn.disabled = false; btn.textContent = '🗑️ Supprimer'; return; }
         stockCache = stockCache.filter(b => b !== bd);
         fermerEditionBD();
-        afficherMessage("🗑️ BD supprimée de Google Sheets.", "#d4edda", "#155724");
+        afficherMessage("🗑️ Article supprimé de Google Sheets.", "#d4edda", "#155724");
         rafraichirApresEdition(zone);
       } catch (e) {
         afficherMessage("❌ Pas de réponse du script Google : suppression non effectuée.", "#f8d7da", "#721c24");
@@ -1180,8 +1219,15 @@
     });
 
     // ===== Recherche multi-bases (livres/BD puis CD) =====
-    // Jeton Discogs facultatif (gratuit sur discogs.com/settings/developers). Laisser vide pour désactiver.
-    const DISCOGS_TOKEN = "";
+    // ===== CLÉS API (toutes facultatives : une base sans clé est simplement ignorée) =====
+    const DISCOGS_TOKEN = "";        // discogs.com/settings/developers  -> CD / vinyles (code-barres)
+    const EANSEARCH_TOKEN = "";      // ean-search.org                    -> DVD et produits (code-barres)
+    const SPOTIFY_CLIENT_ID = "";    // developer.spotify.com             -> CD (code-barres)
+    const SPOTIFY_CLIENT_SECRET = "";
+    const TMDB_KEY = "";             // themoviedb.org/settings/api       -> films / séries (titre)
+    const OMDB_KEY = "";             // omdbapi.com                       -> films (titre)
+    const RAWG_KEY = "";             // rawg.io/apidocs                   -> jeux vidéo (titre)
+    const LASTFM_KEY = "";           // last.fm/api                       -> albums (titre)
 
     async function fetchJSON(url, ms = 8000) {
       const ctrl = new AbortController();
@@ -1209,7 +1255,8 @@
       const i = d.items[0].volumeInfo;
       let img = i.imageLinks ? (i.imageLinks.thumbnail || i.imageLinks.smallThumbnail || "").replace("http://", "https://") : "";
       if (!img) img = `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`;
-      return { titre: i.title || "", auteur: (i.authors || []).join(", "), editeur: i.publisher || "", img, source: "Google Books" };
+      return { titre: i.title || "", auteur: (i.authors || []).join(", "), editeur: i.publisher || "", img, source: "Google Books",
+        type: (i.categories || []).join(" ").match(/manga/i) ? "Manga" : (i.categories || []).join(" ").match(/comic|graphic|bande dess/i) ? "BD" : ((i.categories || []).length ? "Livre" : "") };
     }
     async function chercherOpenLibrary(code) {
       const d = await fetchJSON(`https://openlibrary.org/api/books?bibkeys=ISBN:${code}&format=json&jscmd=data`);
@@ -1258,7 +1305,8 @@
         auteur: m.length > 1 ? m[0] : "",
         editeur: r.label ? r.label[0] : "",
         img: r.cover_image || r.thumb || "",
-        source: "Discogs"
+        source: "Discogs",
+        type: (r.format || []).includes("Vinyl") ? "Vinyle" : "CD"
       };
     }
     // --- Produits généraux (dernier recours, quota gratuit limité) ---
@@ -1269,6 +1317,202 @@
       return { titre: i.title || "", auteur: i.brand || "", editeur: "", img: (i.images && i.images[0] || "").replace("http://", "https://"), source: "UPCitemdb" };
     }
 
+    // --- Bases gratuites supplémentaires (sans clé) ---
+    async function chercherSUDOC(code) {
+      if (code.length !== 10 && code.length !== 13) return null;
+      const x1 = new DOMParser().parseFromString(await fetchTexte(`https://www.sudoc.fr/services/isbn2ppn/${code}`), "text/xml");
+      const ppnNode = x1.getElementsByTagName("ppn")[0];
+      if (!ppnNode) return null;
+      const x2 = new DOMParser().parseFromString(await fetchTexte(`https://www.sudoc.fr/${ppnNode.textContent.trim()}.xml`), "text/xml");
+      const champ = (tag, sf) => {
+        const df = Array.from(x2.getElementsByTagName("datafield")).filter(d => d.getAttribute("tag") === tag);
+        return df.map(d => Array.from(d.getElementsByTagName("subfield")).filter(f => f.getAttribute("code") === sf).map(f => f.textContent.trim()).join(" ")).filter(Boolean);
+      };
+      const titre = (champ("200", "a")[0] || "").replace(/[\s\/:;,.]+$/, "");
+      if (!titre) return null;
+      const auteurs = ["700", "701"].flatMap(t => {
+        const df = Array.from(x2.getElementsByTagName("datafield")).filter(d => d.getAttribute("tag") === t);
+        return df.map(d => {
+          const g = c => (Array.from(d.getElementsByTagName("subfield")).find(f => f.getAttribute("code") === c) || {}).textContent || "";
+          return (g("b") + " " + g("a")).trim();
+        });
+      }).filter(Boolean);
+      const editeur = (champ("210", "c")[0] || champ("214", "c")[0] || "").replace(/[\s,]+$/, "");
+      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "SUDOC" };
+    }
+    async function chercherInventaire(code) {
+      const base = "https://inventaire.io";
+      const uri = `isbn:${code}`;
+      const d = await fetchJSON(`${base}/api/entities?action=by-uris&uris=${encodeURIComponent(uri)}`);
+      const e = d.entities && (d.entities[uri] || Object.values(d.entities)[0]);
+      if (!e || !e.claims) return null;
+      const titre = (e.claims["wdt:P1476"] || [])[0] || "";
+      if (!titre) return null;
+      let auteur = "", editeur = "";
+      try {
+        const uris = [];
+        const oeuvre = (e.claims["wdt:P629"] || [])[0];
+        if (oeuvre) {
+          const w = await fetchJSON(`${base}/api/entities?action=by-uris&uris=${encodeURIComponent(oeuvre)}`);
+          const we = w.entities && w.entities[oeuvre];
+          if (we && we.claims) (we.claims["wdt:P50"] || []).forEach(u => uris.push(u));
+        }
+        (e.claims["wdt:P123"] || []).slice(0, 1).forEach(u => uris.push(u));
+        if (uris.length) {
+          const l = await fetchJSON(`${base}/api/entities?action=by-uris&uris=${encodeURIComponent(uris.join("|"))}`);
+          const nom = u => { const en = l.entities && l.entities[u]; const lb = en && en.labels; return lb ? (lb.fr || lb.en || Object.values(lb)[0] || "") : ""; };
+          const pub = (e.claims["wdt:P123"] || [])[0];
+          auteur = uris.filter(u => u !== pub).map(nom).filter(Boolean).join(", ");
+          editeur = pub ? nom(pub) : "";
+        }
+      } catch (_) {}
+      const img = e.image && e.image.url ? (e.image.url.startsWith("http") ? e.image.url : base + e.image.url) : `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`;
+      return { titre, auteur, editeur, img, source: "Inventaire" };
+    }
+    async function chercherLoC(code) {
+      const d = await fetchJSON(`https://www.loc.gov/books/?q=${code}&fo=json&c=1`);
+      const r = d.results && d.results[0];
+      if (!r || !r.title) return null;
+      const pub = Array.isArray(r.publisher) ? r.publisher[0] : (r.publisher || "");
+      return { titre: String(r.title).replace(/[\s\/:;,.]+$/, ""), auteur: (r.contributor || []).join(", "), editeur: pub || "", img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "Library of Congress" };
+    }
+    async function chercheriTunes(code) {
+      const sans0 = code.length === 13 && code[0] === "0" ? code.slice(1) : code;
+      const d = await fetchJSON(`https://itunes.apple.com/lookup?upc=${sans0}&entity=album&country=fr`);
+      const r = d.results && d.results.find(x => x.collectionName);
+      if (!r) return null;
+      return { titre: r.collectionName.replace(/\s*-\s*(Single|EP)$/, ""), auteur: r.artistName || "", editeur: (r.copyright || "").replace(/^[℗©\s\d]+/, ""), img: (r.artworkUrl100 || "").replace("100x100", "400x400"), source: "iTunes" };
+    }
+    async function chercherDeezer(code) {
+      const d = await fetchJSON(`https://api.deezer.com/album/upc:${code}`);
+      if (!d || d.error || !d.title) return null;
+      return { titre: d.title, auteur: d.artist ? d.artist.name : "", editeur: d.label || "", img: d.cover_big || d.cover_medium || "", source: "Deezer" };
+    }
+
+    async function chercherEANSearch(code) {
+      if (!EANSEARCH_TOKEN) return null;
+      const d = await fetchJSON(`https://api.ean-search.org/api?token=${EANSEARCH_TOKEN}&op=barcode-lookup&ean=${code}&format=json`);
+      const r = Array.isArray(d) ? d[0] : (d && d.name ? d : null);
+      if (!r || !r.name) return null;
+      return { titre: r.name, auteur: "", editeur: "", img: "", source: "EAN-Search" };
+    }
+    let spotifyToken = null, spotifyExp = 0;
+    async function chercherSpotify(code) {
+      if (!SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET) return null;
+      if (!spotifyToken || Date.now() > spotifyExp) {
+        const r = await fetch("https://accounts.spotify.com/api/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded", "Authorization": "Basic " + btoa(SPOTIFY_CLIENT_ID + ":" + SPOTIFY_CLIENT_SECRET) },
+          body: "grant_type=client_credentials"
+        });
+        const t = await r.json();
+        if (!t.access_token) return null;
+        spotifyToken = t.access_token; spotifyExp = Date.now() + (t.expires_in - 60) * 1000;
+      }
+      const r = await fetch(`https://api.spotify.com/v1/search?q=upc:${code}&type=album&limit=1`, { headers: { Authorization: "Bearer " + spotifyToken } });
+      const d = await r.json();
+      const a = d.albums && d.albums.items && d.albums.items[0];
+      if (!a) return null;
+      return { titre: a.name, auteur: a.artists.map(x => x.name).join(", "), editeur: "", img: a.images && a.images[0] ? a.images[0].url : "", source: "Spotify" };
+    }
+
+    // ===== Recherche par titre (propose une liste, on clique pour remplir la fiche) =====
+    let resultatsTitre = [];
+    const enc = encodeURIComponent;
+    async function tGoogle(q) {
+      const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=${enc(q)}&maxResults=5&printType=books`);
+      return (d.items || []).map(it => { const i = it.volumeInfo || {}; const id = (i.industryIdentifiers || []).find(x => x.type === "ISBN_13");
+        return { titre: i.title || "", auteur: (i.authors || []).join(", "), editeur: i.publisher || "", img: i.imageLinks ? (i.imageLinks.thumbnail || "").replace("http://", "https://") : "", code: id ? id.identifier : "", source: "Google Books" }; });
+    }
+    async function tOpenLibrary(q) {
+      const d = await fetchJSON(`https://openlibrary.org/search.json?q=${enc(q)}&limit=5&fields=title,author_name,publisher,cover_i,isbn`);
+      return (d.docs || []).map(x => ({ titre: x.title || "", auteur: (x.author_name || []).join(", "), editeur: (x.publisher || [])[0] || "",
+        img: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-M.jpg` : "", code: (x.isbn || []).find(i => /^97[89]/.test(i)) || "", source: "Open Library" }));
+    }
+    async function tiTunes(q) {
+      const [a, f] = await Promise.all([
+        fetchJSON(`https://itunes.apple.com/search?term=${enc(q)}&media=music&entity=album&limit=5&country=fr`).catch(() => ({})),
+        fetchJSON(`https://itunes.apple.com/search?term=${enc(q)}&media=movie&limit=5&country=fr`).catch(() => ({}))
+      ]);
+      return [
+        ...(a.results || []).map(r => ({ titre: r.collectionName, auteur: r.artistName, editeur: "", img: (r.artworkUrl100 || "").replace("100x100", "400x400"), source: "iTunes (album)" })),
+        ...(f.results || []).map(r => ({ titre: r.trackName, auteur: r.artistName, editeur: "", img: (r.artworkUrl100 || "").replace("100x100", "400x400"), source: "iTunes (film)" }))
+      ];
+    }
+    async function tMusicBrainz(q) {
+      const d = await fetchJSON(`https://musicbrainz.org/ws/2/release/?query=${enc(q)}&fmt=json&limit=5`);
+      return (d.releases || []).map(r => ({ titre: r.title, auteur: (r["artist-credit"] || []).map(a => (a.name || "") + (a.joinphrase || "")).join("").trim(),
+        editeur: r["label-info"] && r["label-info"][0] && r["label-info"][0].label ? r["label-info"][0].label.name : "", img: `https://coverartarchive.org/release/${r.id}/front-250`, code: r.barcode || "", source: "MusicBrainz" }));
+    }
+    async function tTVmaze(q) {
+      const d = await fetchJSON(`https://api.tvmaze.com/search/shows?q=${enc(q)}`);
+      return d.slice(0, 5).map(x => ({ titre: x.show.name, auteur: "", editeur: (x.show.network || x.show.webChannel || {}).name || "", img: x.show.image ? (x.show.image.medium || "").replace("http://", "https://") : "", source: "TVmaze (série)" }));
+    }
+    async function tJikan(q) {
+      const d = await fetchJSON(`https://api.jikan.moe/v4/manga?q=${enc(q)}&limit=5`);
+      return (d.data || []).map(x => ({ titre: x.title, auteur: (x.authors || []).map(a => a.name).join(", "), editeur: "", img: x.images && x.images.jpg ? x.images.jpg.image_url : "", source: "Jikan (manga)" }));
+    }
+    async function tTMDB(q) {
+      if (!TMDB_KEY) return [];
+      const d = await fetchJSON(`https://api.themoviedb.org/3/search/multi?api_key=${TMDB_KEY}&query=${enc(q)}&language=fr-FR`);
+      return (d.results || []).filter(x => x.media_type === "movie" || x.media_type === "tv").slice(0, 5)
+        .map(x => ({ titre: x.title || x.name, auteur: (x.release_date || x.first_air_date || "").slice(0, 4), editeur: "", img: x.poster_path ? `https://image.tmdb.org/t/p/w342${x.poster_path}` : "", source: "TMDB" }));
+    }
+    async function tOMDb(q) {
+      if (!OMDB_KEY) return [];
+      const d = await fetchJSON(`https://www.omdbapi.com/?apikey=${OMDB_KEY}&s=${enc(q)}`);
+      return (d.Search || []).slice(0, 5).map(x => ({ titre: x.Title, auteur: x.Year, editeur: "", img: x.Poster && x.Poster !== "N/A" ? x.Poster : "", source: "OMDb" }));
+    }
+    async function tRAWG(q) {
+      if (!RAWG_KEY) return [];
+      const d = await fetchJSON(`https://api.rawg.io/api/games?key=${RAWG_KEY}&search=${enc(q)}&page_size=5`);
+      return (d.results || []).map(x => ({ titre: x.name, auteur: (x.released || "").slice(0, 4), editeur: "", img: x.background_image || "", source: "RAWG (jeu)" }));
+    }
+    async function tLastfm(q) {
+      if (!LASTFM_KEY) return [];
+      const d = await fetchJSON(`https://ws.audioscrobbler.com/2.0/?method=album.search&album=${enc(q)}&api_key=${LASTFM_KEY}&format=json&limit=5`);
+      const l = d.results && d.results.albummatches && d.results.albummatches.album || [];
+      return l.map(x => ({ titre: x.name, auteur: x.artist, editeur: "", img: (x.image && x.image[x.image.length - 1] ? x.image[x.image.length - 1]["#text"] : ""), source: "Last.fm" }));
+    }
+
+    async function rechercherParTitre() {
+      const q = document.getElementById('titre').value.trim();
+      const zone = document.getElementById('resultats-titre');
+      if (q.length < 2) { zone.textContent = "Saisissez d'abord un titre."; return; }
+      zone.textContent = "Recherche en cours...";
+      const fonctions = [tGoogle, tOpenLibrary, tiTunes, tMusicBrainz, tTVmaze, tJikan, tTMDB, tOMDb, tRAWG, tLastfm];
+      const res = await Promise.allSettled(fonctions.map(f => f(q)));
+      resultatsTitre = res.filter(r => r.status === "fulfilled").flatMap(r => r.value).filter(r => r && r.titre);
+      zone.textContent = "";
+      if (!resultatsTitre.length) { zone.textContent = "Aucun résultat."; return; }
+      resultatsTitre.forEach((r, idx) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:10px;align-items:center;padding:8px;border:1px solid #ddd;border-radius:8px;margin-top:6px;cursor:pointer;background:#fff;color:#222;";
+        if (r.img) { const im = document.createElement("img"); im.src = r.img; im.style.cssText = "width:40px;height:56px;object-fit:cover;border-radius:4px;"; im.onerror = () => im.remove(); row.appendChild(im); }
+        const t = document.createElement("div"); t.style.fontSize = "0.9em";
+        const b = document.createElement("strong"); b.textContent = r.titre; t.appendChild(b);
+        const sub = document.createElement("div"); sub.style.cssText = "color:#777;font-size:0.85em;";
+        sub.textContent = [r.auteur, r.editeur, r.source].filter(Boolean).join(" · "); t.appendChild(sub);
+        row.appendChild(t);
+        row.onclick = () => choisirResultatTitre(idx);
+        zone.appendChild(row);
+      });
+    }
+    function choisirResultatTitre(idx) {
+      const r = resultatsTitre[idx]; if (!r) return;
+      document.getElementById('titre').value = r.titre;
+      document.getElementById('auteur').value = r.auteur || "";
+      document.getElementById('editeur').value = r.editeur || "";
+      if (r.code && !document.getElementById('isbn').value) document.getElementById('isbn').value = r.code;
+      document.getElementById('preview-container').classList.add('hidden');
+      document.getElementById('couverture-url').value = "";
+      appliquerMiniature(r.img);
+      document.getElementById('resultats-titre').textContent = "";
+      const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
+      document.getElementById('type-ajout').value = typeAuto;
+      afficherMessage(typeAuto ? `Fiche remplie (${r.source}) — type : ${typeAuto}` : `Fiche remplie (${r.source}) — choisissez le type de support`, typeAuto ? "#d4edda" : "#fff3cd", typeAuto ? "#155724" : "#856404");
+    }
+
     async function rechercherBD(code) {
       code = code.replace(/[^0-9X]/gi, '');
       if (code.length < 8) return;
@@ -1276,12 +1520,13 @@
       afficherMessage("Recherche des infos et de la couverture...", "#fff3cd", "#856404");
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
+      document.getElementById('type-ajout').value = "";
 
       // Codes 978/979 = livres/BD (ISBN) ; sinon on commence par la musique.
       const estLivre = /^(978|979)/.test(code) || code.length === 10;
-      const livres = [chercherGoogleBooks, chercherOpenLibrary, chercherBnF];
-      const musique = [chercherMusicBrainz, chercherDiscogs];
-      const sources = (estLivre ? [...livres, ...musique] : [...musique, ...livres]).concat([chercherUPCitemdb]);
+      const livres = [chercherGoogleBooks, chercherOpenLibrary, chercherBnF, chercherSUDOC, chercherInventaire, chercherLoC];
+      const musique = [chercherMusicBrainz, chercheriTunes, chercherDeezer, chercherDiscogs, chercherSpotify];
+      const sources = (estLivre ? [...livres, ...musique] : [...musique, ...livres]).concat([chercherEANSearch, chercherUPCitemdb]);
 
       let erreurs = 0;
       for (const chercher of sources) {
@@ -1292,7 +1537,9 @@
             document.getElementById('auteur').value = r.auteur || "";
             document.getElementById('editeur').value = r.editeur || "";
             appliquerMiniature(r.img);
-            afficherMessage(`Trouvé (${r.source}) !`, "#d4edda", "#155724");
+            const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
+            document.getElementById('type-ajout').value = typeAuto;
+            afficherMessage(typeAuto ? `Trouvé (${r.source}) — type : ${typeAuto}` : `Trouvé (${r.source}) — choisissez le type de support`, typeAuto ? "#d4edda" : "#fff3cd", typeAuto ? "#155724" : "#856404");
             return;
           }
         } catch (e) { erreurs++; }
@@ -1329,16 +1576,23 @@
         serie: document.getElementById('serie').value,
         couverture: document.getElementById('couverture-url').value,
         commentaire: document.getElementById('commentaire-ajout').value,
+        commentaire2: document.getElementById('commentaire2-ajout').value,
+        commentaire3: document.getElementById('commentaire3-ajout').value,
+        type: document.getElementById('type-ajout').value,
         zone: document.getElementById('zone-ajout').value
       };
 
       if (!payload.isbn || !payload.titre) {
-        alert("Veuillez renseigner au minimum l'ISBN et le Titre.");
+        alert("Veuillez renseigner au minimum le code-barres et le Titre.");
+        return;
+      }
+      if (!payload.type) {
+        alert("Veuillez choisir le type de support (BD, CD, DVD...).");
         return;
       }
 
-      await requeteSheet(payload, "btn-ajouter", "BD ajoutée à votre Google Sheet !");
-      ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout'].forEach(id => document.getElementById(id).value = "");
+      await requeteSheet(payload, "btn-ajouter", "Article ajouté à votre Google Sheet !");
+      ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout', 'type-ajout'].forEach(id => document.getElementById(id).value = "");
       document.getElementById('preview-container').classList.add('hidden');
       stockCache = [];
     }
@@ -1439,7 +1693,7 @@
     function chargerStock(callbackApresChargement = null) {
       const container = document.getElementById('liste-bd');
       if (container) {
-        container.innerHTML = '<p style="text-align:center; color:#856404;">⏳ Chargement de vos BD depuis Google Sheets...</p>';
+        container.innerHTML = '<p style="text-align:center; color:#856404;">⏳ Chargement de votre stock depuis Google Sheets...</p>';
       }
 
       const ancienScript = document.getElementById('jsonp-stock');
@@ -1516,7 +1770,7 @@
     document.addEventListener('click', fermerMenusCartes);
     function basculerFiltres() { document.getElementById('filtres-avances').classList.toggle('hidden'); }
     function majIndicateurFiltres() {
-      const actif = document.getElementById('search-scope').value !== 'tous' || document.getElementById('filter-statut').value !== 'tous' || document.getElementById('sort-stock').value !== 'recent';
+      const actif = document.getElementById('search-scope').value !== 'tous' || document.getElementById('filter-statut').value !== 'tous' || document.getElementById('sort-stock').value !== 'recent' || document.getElementById('filter-type').value !== 'tous';
       document.getElementById('btn-filtres').classList.toggle('actif', actif);
     }
 
@@ -1532,8 +1786,11 @@
       const libelles = { auteur: ['Auteur', 'auteurs'], editeur: ['Éditeur', 'éditeurs'], commentaire: ['Commentaire', 'commentaires'] };
       const panneau = document.getElementById('valeurs-scope');
       const norm = s => (s || '').toString().trim().toLowerCase();
-      const statutOk = bd => (filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
-        : (filtreStatut === "avec_commentaire" ? !!(bd.commentaire && bd.commentaire.trim()) : true);
+      const filtreType = document.getElementById('filter-type').value;
+      const typeOk = bd => filtreType === 'tous' ? true : (filtreType === '__vide' ? !(bd.type && String(bd.type).trim()) : bd.type === filtreType);
+      const aCommentaire = bd => !!((bd.commentaire || '').trim() || (bd.commentaire2 || '').trim() || (bd.commentaire3 || '').trim());
+      const statutOk = bd => typeOk(bd) && (filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
+        : (filtreStatut === "avec_commentaire" ? aCommentaire(bd) : true);
 
       if (!champ) { panneau.innerHTML = ''; panneau.classList.add('hidden'); }
       else panneau.classList.remove('hidden');
@@ -1565,11 +1822,12 @@
       }
 
       let resultats = stockCache.filter(bd => {
+        if (!typeOk(bd)) return false;
         let matchStatut = true;
         if (filtreStatut === "En stock" || filtreStatut === "Prêté") {
           matchStatut = (bd.statut === filtreStatut);
         } else if (filtreStatut === "avec_commentaire") {
-          matchStatut = (bd.commentaire && bd.commentaire.trim() !== "");
+          matchStatut = aCommentaire(bd);
         }
 
         if (champ && valeurScope !== null) return matchStatut && norm(bd[champ]) === norm(valeurScope);
@@ -1578,11 +1836,11 @@
         if (scope === 'titre') texteComplet = `${bd.titre} ${bd.serie || ""}`;
         else if (scope === 'auteur') texteComplet = `${bd.auteur || ""}`;
         else if (scope === 'editeur') texteComplet = `${bd.editeur || ""}`;
-        else if (scope === 'commentaire') texteComplet = `${bd.commentaire || ""}`;
-        else texteComplet = `${bd.titre} ${bd.auteur} ${bd.editeur} ${bd.serie} ${bd.emprunteur} ${bd.isbn} ${bd.commentaire || ""} ${bd.zone || ""}`;
+        else if (scope === 'commentaire') texteComplet = `${bd.commentaire || ""} ${bd.commentaire2 || ""} ${bd.commentaire3 || ""}`;
+        else texteComplet = `${bd.titre} ${bd.auteur} ${bd.editeur} ${bd.serie} ${bd.emprunteur} ${bd.isbn} ${bd.type || ""} ${bd.commentaire || ""} ${bd.commentaire2 || ""} ${bd.commentaire3 || ""} ${bd.zone || ""}`;
         texteComplet = texteComplet.toLowerCase();
         // Champ ciblé sans texte saisi : n'afficher que les BD où ce champ est renseigné
-        if (scope === 'commentaire' && recherche === '' && !(bd.commentaire && bd.commentaire.trim())) return false;
+        if (scope === 'commentaire' && recherche === '' && !aCommentaire(bd)) return false;
         const matchTexte = texteComplet.includes(recherche);
         return matchStatut && matchTexte;
       });
@@ -1602,7 +1860,7 @@
       }
 
       if (resultats.length === 0) {
-        container.innerHTML = '<p style="text-align:center; color:#777;">Aucune BD trouvée.</p>';
+        container.innerHTML = '<p style="text-align:center; color:#777;">Aucun article trouvé.</p>';
         return;
       }
 
@@ -1635,10 +1893,13 @@
               <div class="bd-meta">${bd.auteur || 'Auteur inconnu'} · ${bd.editeur || 'Éditeur inconnu'}</div>
               <div class="bd-badges">
                 ${estPrete ? `<span class="badge badge-prete">📤 Prêté à ${bd.emprunteur || '?'}</span>` : `<span class="badge badge-stock">✅ En stock</span>`}
+                ${bd.type ? `<span class="badge" style="background:#ecf0f1;color:#2c3e50;">${echapperHtml(bd.type)}</span>` : ''}
                 ${bd.zone ? `<span class="bd-zone-pill">📍 ${bd.zone}</span>` : ''}
               </div>
               <div class="comment-box" onclick="event.stopPropagation()">
                 <div id="comm-view-${idx}">${hasComment ? `<div class="comment-display">💬 ${bd.commentaire}</div>` : ''}</div>
+                ${(bd.commentaire2 || '').trim() ? `<div class="comment-display">💬 ${echapperHtml(bd.commentaire2)}</div>` : ''}
+                ${(bd.commentaire3 || '').trim() ? `<div class="comment-display">💬 ${echapperHtml(bd.commentaire3)}</div>` : ''}
                 <div id="comm-edit-${idx}" class="comment-edit-row hidden">
                   <input type="text" id="input-comm-${idx}" value="${commTexte}" placeholder="Votre note sur cette BD...">
                   <button class="btn-save-comment" id="btn-comm-${idx}" onclick="sauvegarderCommentaire(event, '${bd.isbn}', ${idx})">💾 OK</button>
@@ -1648,7 +1909,7 @@
             <button class="card-menu-btn" onclick="toggleMenuCarte(event, ${idx})" aria-label="Actions">⋯</button>
             <div class="card-menu hidden" id="menu-${idx}" onclick="event.stopPropagation()">
               <button onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}')">✏️ Modifier la fiche</button>
-              <button onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}'); choisirMouvement('${estPrete ? 'entree' : 'sortie'}')">${estPrete ? '📥 Enregistrer le retour' : '📤 Prêter cette BD'}</button>
+              <button onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}'); choisirMouvement('${estPrete ? 'entree' : 'sortie'}')">${estPrete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>
               ${bd.zone ? `<button onclick="fermerMenusCartes(); localiserDansBiblio('${zoneSafe}', '${titreSafe}')">📍 Localiser</button>` : ''}
               <button onclick="fermerMenusCartes(); ouvrirEditionCommentaire(event, ${idx})">💬 ${hasComment ? 'Modifier' : 'Ajouter'} le commentaire</button>
             </div>
