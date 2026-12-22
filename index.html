@@ -362,12 +362,15 @@
   <!-- ONGLET 3 : VISUALISATION DU STOCK -->
   <div id="view-stock" class="card hidden">
     <div class="stats-bar">
-      <div class="stat-item">Total BD <span id="stat-total">-</span></div>
+      <div class="stat-item">Total <span id="stat-total">-</span></div>
       <div class="stat-item">En stock <span id="stat-dispo">-</span></div>
-      <div class="stat-item stat-prete">Prêtées <span id="stat-prete">-</span></div>
+      <div class="stat-item stat-prete">Prêtés <span id="stat-prete">-</span></div>
     </div>
+    <div class="stats-bar" id="stats-types" style="margin-top:8px; flex-wrap:wrap; gap:8px;"></div>
 
     <button class="btn-refresh" onclick="chargerStock()">🔄 Actualiser la liste depuis Google Sheets</button>
+    <button class="btn-refresh" style="background:#8e44ad;" onclick="basculerDashboard()">📊 Tableau de bord</button>
+    <div id="dashboard" class="hidden" style="margin-bottom:12px;"></div>
 
     <div class="filters">
       <div class="search-row">
@@ -774,7 +777,7 @@
     (function initTypes() {
       document.getElementById('type-ajout').innerHTML = optionsTypes("-- Choisir le type --");
       document.getElementById('edit-type').innerHTML = optionsTypes("-- Non renseigné --");
-      document.getElementById('filter-type').innerHTML = `<option value="tous">Type : Tous</option>` + TYPES.map(t => `<option value="${t}">${t}</option>`).join('') + `<option value="__vide">Type non renseigné</option>`;
+      document.getElementById('filter-type').innerHTML = `<option value="tous">Type de support : Tous</option>` + TYPES.map(t => `<option value="${t}">${t}</option>`).join('') + `<option value="__vide">Non classé (sans type)</option>`;
     })();
     // Type déduit de la base qui a répondu (si la base ne le dit pas, on choisit dans le menu)
     const TYPE_PAR_SOURCE = {
@@ -1718,6 +1721,68 @@
       document.body.appendChild(script);
     }
 
+    // ===== Tableau de bord du stock =====
+    let dashActions = [];
+    function basculerDashboard() {
+      const d = document.getElementById('dashboard');
+      d.classList.toggle('hidden');
+      if (!d.classList.contains('hidden')) renderDashboard();
+    }
+    function filtrerParType(t) {
+      document.getElementById('search-scope').value = 'tous';
+      valeurScope = null;
+      document.getElementById('search-stock').value = '';
+      document.getElementById('filter-type').value = t;
+      filtrerStock();
+      document.getElementById('liste-bd').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    function renderDashboard() {
+      const d = document.getElementById('dashboard');
+      const choix = (document.getElementById('dash-type') || {}).value || 'tous';
+      const items = stockCache.filter(bd => choix === 'tous' ? true : (choix === '__vide' ? !TYPES.includes(bd.type) : bd.type === choix));
+      dashActions = [];
+      const txt = v => (v || '').toString().trim();
+      const compter = (fn) => { const m = new Map(); items.forEach(bd => { const k = fn(bd); if (!k) return; m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr')); };
+      const bloc = (titre, lignes, action, max = 10) => {
+        if (!lignes.length) return '';
+        const top = lignes.slice(0, max), pic = top[0][1];
+        const reste = lignes.length - top.length;
+        return `<div style="margin-top:14px;"><div style="font-weight:bold;margin-bottom:6px;">${titre}</div>` + top.map(([k, n]) => {
+          let attr = '';
+          if (action) { dashActions.push({ champ: action, valeur: k }); attr = ` onclick="dashClic(${dashActions.length - 1})" style="cursor:pointer;"`; }
+          return `<div${attr}><div style="display:flex;justify-content:space-between;font-size:0.88em;gap:8px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${echapperHtml(k)}</span><b>${n}</b></div>` +
+            `<div style="height:7px;background:rgba(127,127,127,0.2);border-radius:4px;margin:2px 0 7px;"><div style="height:100%;width:${Math.max(3, Math.round(n / pic * 100))}%;background:#8e44ad;border-radius:4px;"></div></div></div>`;
+        }).join('') + (reste > 0 ? `<div style="font-size:0.8em;color:#888;">+ ${reste} autre(s)</div>` : '') + `</div>`;
+      };
+      const prete = items.filter(b => b.statut === "Prêté").length;
+      const avecComm = items.filter(b => txt(b.commentaire) || txt(b.commentaire2) || txt(b.commentaire3)).length;
+      const kpi = (l, v) => `<div class="stat-item">${l} <span>${v}</span></div>`;
+      d.innerHTML =
+        `<div style="border:1px solid #ccc;border-radius:12px;padding:12px;">` +
+        `<label style="font-weight:bold;">Articles concernés</label>` +
+        `<select id="dash-type" onchange="renderDashboard()" style="width:100%;padding:8px;margin:4px 0 10px;"><option value="tous">Tous les supports</option>` +
+        TYPES.map(t => `<option value="${t}">${t}</option>`).join('') + `<option value="__vide">Non classé (sans type)</option></select>` +
+        `<div class="stats-bar" style="margin-bottom:0">${kpi('Articles', items.length)}${kpi('Prêtés', prete)}${kpi('Avec commentaire', avecComm)}</div>` +
+        bloc('📦 Par type de support', compter(b => TYPES.includes(b.type) ? b.type : 'Non classé'), 'type') +
+        bloc('✍️ Par auteur / artiste', compter(b => txt(b.auteur)), 'auteur') +
+        bloc('🏢 Par éditeur / label', compter(b => txt(b.editeur)), 'editeur') +
+        bloc('📚 Par série', compter(b => txt(b.serie)), null) +
+        bloc('📍 Par zone', compter(b => txt(b.zone)), null) +
+        `</div>`;
+      document.getElementById('dash-type').value = choix;
+    }
+    function dashClic(i) {
+      const a = dashActions[i]; if (!a) return;
+      const choix = document.getElementById('dash-type').value;
+      if (a.champ === 'type') { filtrerParType(a.valeur === 'Non classé' ? '__vide' : a.valeur); return; }
+      document.getElementById('search-stock').value = '';
+      document.getElementById('filter-type').value = choix;
+      document.getElementById('search-scope').value = a.champ;
+      valeurScope = a.valeur;
+      filtrerStock();
+      document.getElementById('valeurs-scope').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function mettreAJourStats() {
       const total = stockCache.length;
       const prete = stockCache.filter(bd => bd.statut === "Prêté").length;
@@ -1726,6 +1791,14 @@
       document.getElementById('stat-total').innerText = total;
       document.getElementById('stat-dispo').innerText = dispo;
       document.getElementById('stat-prete').innerText = prete;
+
+      // Un rectangle par type de support présent dans le stock
+      const compte = {};
+      stockCache.forEach(bd => { const t = TYPES.includes(bd.type) ? bd.type : 'Non classé'; compte[t] = (compte[t] || 0) + 1; });
+      const ordre = [...TYPES, 'Non classé'].filter(t => compte[t]);
+      document.getElementById('stats-types').innerHTML = ordre.map(t =>
+        `<div class="stat-item" style="cursor:pointer" onclick="filtrerParType('${t === 'Non classé' ? '__vide' : t}')">${t} <span>${compte[t]}</span></div>`).join('');
+      if (!document.getElementById('dashboard').classList.contains('hidden')) renderDashboard();
     }
 
     // Valeurs distinctes (auteur / éditeur / commentaire) : liste cliquable puis filtre sur la valeur choisie
@@ -1786,9 +1859,9 @@
       const libelles = { auteur: ['Auteur', 'auteurs'], editeur: ['Éditeur', 'éditeurs'], commentaire: ['Commentaire', 'commentaires'] };
       const panneau = document.getElementById('valeurs-scope');
       const norm = s => (s || '').toString().trim().toLowerCase();
-      const filtreType = document.getElementById('filter-type').value;
-      const typeOk = bd => filtreType === 'tous' ? true : (filtreType === '__vide' ? !(bd.type && String(bd.type).trim()) : bd.type === filtreType);
       const aCommentaire = bd => !!((bd.commentaire || '').trim() || (bd.commentaire2 || '').trim() || (bd.commentaire3 || '').trim());
+      const filtreType = document.getElementById('filter-type').value;
+      const typeOk = bd => filtreType === 'tous' ? true : (filtreType === '__vide' ? !TYPES.includes(bd.type) : bd.type === filtreType);
       const statutOk = bd => typeOk(bd) && (filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
         : (filtreStatut === "avec_commentaire" ? aCommentaire(bd) : true);
 
