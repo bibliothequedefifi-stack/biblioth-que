@@ -273,6 +273,34 @@
     @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes slideDown { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+    /* ===== Améliorations v31 ===== */
+    .btn-secondaire { margin-top: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--text); cursor: pointer; font-size: 0.9em; width: auto; }
+    .type-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+    .type-chip { width: auto; margin: 0; padding: 8px 12px; border-radius: 20px; border: 2px solid var(--tc); background: var(--surface); color: var(--tc); font-weight: 700; font-size: 0.85em; cursor: pointer; }
+    .type-chip.active { background: var(--tc); color: #fff; }
+    .plus-details { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 0 12px 12px; background: var(--surface2); }
+    .plus-details summary { cursor: pointer; font-weight: 700; padding: 12px 0; color: var(--muted); }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: -2px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .preview-box img { width: 84px; height: 118px; border-radius: 8px; }
+    .bd-card { border-left-color: var(--tc, var(--green)); }
+    .bd-card.prete { border-left-color: var(--tc, var(--orange)); background: color-mix(in srgb, var(--orange) 8%, var(--surface)); }
+    .badge-type { background: color-mix(in srgb, var(--tc, #888) 16%, transparent); color: var(--tc, var(--muted)); }
+    .bd-cover-placeholder { font-size: 2em; }
+    .bd-card .bd-cover-placeholder { color: var(--text) !important; }
+    .stat-item.tuile-type { border-top: 3px solid var(--tc, var(--border)); }
+    .stat-item.tuile-active { border-color: var(--tc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tc) 35%, transparent); color: var(--text); }
+    .filters { position: sticky; top: 0; z-index: 40; background: var(--surface); padding: 8px 0 4px; }
+    .bd-list.vue-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 10px; }
+    .vue-grille .groupe-titre { grid-column: 1 / -1; }
+    .vue-grille .bd-card { flex-direction: column; padding: 6px 6px 8px; align-items: stretch; gap: 6px; border-left: 1px solid var(--border); border-top: 4px solid var(--tc, var(--green)); }
+    .vue-grille .bd-card .bd-cover, .vue-grille .bd-card .bd-cover-placeholder { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+    .vue-grille .bd-serie, .vue-grille .bd-meta, .vue-grille .comment-box, .vue-grille .bd-zone-pill, .vue-grille .badge-type { display: none; }
+    .vue-grille .bd-title { font-size: 0.82em; }
+    .vue-grille .card-menu-btn { top: 10px; right: 8px; width: 30px; height: 30px; font-size: 1.2em; background: rgba(0, 0, 0, 0.5); color: #fff; }
+    .vue-grille .bd-card .card-menu { right: 4px; min-width: 180px; }
+    .bd-card { touch-action: pan-y; }
   </style>
 </head>
 <body>
@@ -292,6 +320,7 @@
   <div id="form-ajout" class="card">
     <label>Code-barres (ISBN / EAN)</label>
     <input type="text" id="isbn" placeholder="Scannez ou tapez le code-barres..." onchange="rechercherBD(this.value)">
+    <div id="recherche-spinner" class="hidden" style="margin-top:8px;font-size:0.9em;color:var(--muted);"><span class="spinner"></span> Recherche dans les bases…</div>
 
     <div id="preview-container" class="preview-box hidden">
       <img id="preview-img" src="" alt="Couverture">
@@ -300,35 +329,40 @@
     <input type="hidden" id="couverture-url">
 
     <label>Type de support</label>
-    <select id="type-ajout"></select>
+    <div id="type-chips" class="type-chips"></div>
+    <select id="type-ajout" class="hidden"></select>
 
     <label>Titre (album, livre ou CD)</label>
     <input type="text" id="titre" placeholder="Titre automatique ou manuel">
-    <button type="button" onclick="rechercherParTitre()" style="margin-top:6px;padding:8px 12px;border:1px solid #bbb;border-radius:8px;background:#f4f4f4;color:#222;cursor:pointer;font-size:0.9em;">🔎 Chercher par titre</button>
+    <button type="button" class="btn-secondaire" onclick="rechercherParTitre()">🔎 Chercher par titre</button>
     <div id="resultats-titre" style="font-size:0.9em;color:#777;"></div>
-
-    <label>Auteur(s) / Artiste</label>
-    <input type="text" id="auteur" placeholder="Scénariste / Dessinateur">
-
-    <label>Éditeur</label>
-    <input type="text" id="editeur" placeholder="Ex: Dupuis, Dargaud...">
-
-    <label>N° de Série / Tome (Saisie manuelle)</label>
-    <input type="text" id="serie" placeholder="Ex: Tome 4 - Astérix">
 
     <label>Zone dans la bibliothèque (Colonne L)</label>
     <select id="zone-ajout">
       <option value="">-- Choisir une zone (ou cliquer sur Ma Bibliothèque) --</option>
     </select>
 
-    <label>Commentaire (Optionnel)</label>
-    <input type="text" id="commentaire-ajout" placeholder="Ex: Édition originale, dédicacé, état...">
+    <details id="plus-details" class="plus-details">
+      <summary>➕ Plus de détails (auteur, éditeur, série, commentaires)</summary>
 
-    <label>Commentaire 2 (Optionnel)</label>
-    <input type="text" id="commentaire2-ajout">
+      <label id="lbl-auteur">Auteur(s) / Artiste</label>
+      <input type="text" id="auteur" placeholder="Scénariste / Dessinateur">
 
-    <label>Commentaire 3 (Optionnel)</label>
-    <input type="text" id="commentaire3-ajout">
+      <label id="lbl-editeur">Éditeur</label>
+      <input type="text" id="editeur" placeholder="Ex: Dupuis, Dargaud...">
+
+      <label id="lbl-serie">N° de Série / Tome (Saisie manuelle)</label>
+      <input type="text" id="serie" placeholder="Ex: Tome 4 - Astérix">
+
+      <label>Commentaire (Optionnel)</label>
+      <input type="text" id="commentaire-ajout" placeholder="Ex: Édition originale, dédicacé, état...">
+
+      <label>Commentaire 2 (Optionnel)</label>
+      <input type="text" id="commentaire2-ajout">
+
+      <label>Commentaire 3 (Optionnel)</label>
+      <input type="text" id="commentaire3-ajout">
+    </details>
 
     <button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button>
   </div>
@@ -375,6 +409,7 @@
     <div class="filters">
       <div class="search-row">
         <input type="text" id="search-stock" placeholder="🔍 Rechercher titre, série, auteur, éditeur, zone..." oninput="rechercheSaisie()">
+        <button id="btn-vue" class="btn-filtres" onclick="basculerVue()" title="Liste / grille">▦</button>
         <button id="btn-filtres" class="btn-filtres" onclick="basculerFiltres()">⚙️ Filtres</button>
       </div>
       <div id="filtres-avances" class="hidden">
@@ -409,7 +444,7 @@
       </div>
     </div>
 
-    <p class="info-note" style="margin-bottom:8px;">💡 Touchez une carte pour la localiser dans la bibliothèque, ou <strong>⋯</strong> pour modifier / prêter.</p>
+    <p class="info-note" style="margin-bottom:8px;">💡 Touchez une carte pour la localiser dans la bibliothèque, ou <strong>⋯</strong> pour modifier / prêter. ↔ Glissez vers la gauche pour prêter / rendre.</p>
 
     <div id="valeurs-scope" class="hidden"></div>
 
@@ -750,9 +785,9 @@
       <div style="font-weight:bold; color:#2c3e50; margin-top:4px;">✏️ Modifier la fiche</div>
       <label>Type de support</label><select id="edit-type"></select>
       <label>Titre</label><input type="text" id="edit-titre">
-      <label>Auteur(s) / Artiste</label><input type="text" id="edit-auteur">
-      <label>Éditeur</label><input type="text" id="edit-editeur">
-      <label>Série / Tome</label><input type="text" id="edit-serie">
+      <label id="lbl-edit-auteur">Auteur(s) / Artiste</label><input type="text" id="edit-auteur">
+      <label id="lbl-edit-editeur">Éditeur</label><input type="text" id="edit-editeur">
+      <label id="lbl-edit-serie">Série / Tome</label><input type="text" id="edit-serie">
       <label>Zone dans la bibliothèque</label><select id="edit-zone"></select>
       <label>Commentaire</label><input type="text" id="edit-commentaire">
       <label>Commentaire 2</label><input type="text" id="edit-commentaire2">
@@ -778,6 +813,50 @@
       document.getElementById('type-ajout').innerHTML = optionsTypes("-- Choisir le type --");
       document.getElementById('edit-type').innerHTML = optionsTypes("-- Non renseigné --");
       document.getElementById('filter-type').innerHTML = `<option value="tous">Type de support : Tous</option>` + TYPES.map(t => `<option value="${t}">${t}</option>`).join('') + `<option value="__vide">Non classé (sans type)</option>`;
+    })();
+    const TYPE_COULEURS = { "BD": "#3b82c4", "Manga": "#d64588", "Livre": "#2e9e6b", "CD": "#8e5bb5", "Vinyle": "#5a4fcf", "DVD": "#d9822b", "Blu-ray": "#1f9fb8", "Jeu vidéo": "#c0504d", "Jeu de société": "#9a7b3c", "Autre": "#6b7280", "Non classé": "#9aa3b5" };
+    const TYPE_ICONES = { "BD": "📘", "Manga": "🎌", "Livre": "📖", "CD": "💿", "Vinyle": "🎶", "DVD": "📀", "Blu-ray": "🎬", "Jeu vidéo": "🎮", "Jeu de société": "🎲", "Autre": "📦" };
+    const LIBELLES_DEFAUT = ["Auteur(s) / Artiste", "Auteur, artiste, réalisateur...", "Éditeur / Label", "Éditeur, label...", "Série / Tome / Édition", "Ex: Tome 4, Édition collector..."];
+    const LIBELLES_TYPE = {
+      "BD": ["Scénariste / Dessinateur", "Ex: Goscinny, Uderzo", "Éditeur", "Ex: Dupuis, Dargaud...", "Série / Tome", "Ex: Tome 4 - Astérix"],
+      "Manga": ["Auteur / Mangaka", "Ex: Eiichiro Oda", "Éditeur", "Ex: Glénat, Kana...", "Série / Tome", "Ex: One Piece - Tome 12"],
+      "Livre": ["Auteur(s)", "Ex: Victor Hugo", "Éditeur", "Ex: Gallimard, Folio...", "Collection / Tome", "Ex: Folio classique"],
+      "CD": ["Artiste", "Ex: Daft Punk", "Label", "Ex: Virgin, Parlophone...", "Édition / Série", "Ex: Édition deluxe"],
+      "Vinyle": ["Artiste", "Ex: Pink Floyd", "Label", "Ex: Harvest, EMI...", "Édition / Pressage", "Ex: Pressage 1973"],
+      "DVD": ["Réalisateur", "Ex: Christopher Nolan", "Éditeur", "Ex: Warner, Studiocanal...", "Saison / Collection", "Ex: Saison 2"],
+      "Blu-ray": ["Réalisateur", "Ex: Christopher Nolan", "Éditeur", "Ex: Warner, Studiocanal...", "Saison / Collection", "Ex: Édition steelbook"],
+      "Jeu vidéo": ["Développeur", "Ex: Nintendo", "Éditeur", "Ex: Ubisoft, Sony...", "Plateforme / Série", "Ex: Switch - Zelda"],
+      "Jeu de société": ["Auteur(s)", "Ex: Antoine Bauza", "Éditeur", "Ex: Asmodee, Iello...", "Extension / Gamme", "Ex: Extension Dartmoor"]
+    };
+    function majLibelles(prefixe) {
+      const t = document.getElementById(prefixe === 'ajout' ? 'type-ajout' : 'edit-type').value;
+      const l = LIBELLES_TYPE[t] || LIBELLES_DEFAUT;
+      const ids = prefixe === 'ajout'
+        ? [['lbl-auteur', 'auteur'], ['lbl-editeur', 'editeur'], ['lbl-serie', 'serie']]
+        : [['lbl-edit-auteur', 'edit-auteur'], ['lbl-edit-editeur', 'edit-editeur'], ['lbl-edit-serie', 'edit-serie']];
+      ids.forEach(([lab, inp], k) => {
+        document.getElementById(lab).textContent = l[k * 2];
+        document.getElementById(inp).placeholder = l[k * 2 + 1];
+      });
+    }
+    function setTypeAjout(v) {
+      const sel = document.getElementById('type-ajout');
+      sel.value = v;
+      sel.dispatchEvent(new Event('change'));
+    }
+    function choisirType(t) {
+      const sel = document.getElementById('type-ajout');
+      setTypeAjout(sel.value === t ? '' : t);
+    }
+    (function initChipsType() {
+      document.getElementById('type-chips').innerHTML = TYPES.map(t =>
+        `<button type="button" class="type-chip" data-t="${t}" style="--tc:${TYPE_COULEURS[t]}" onclick="choisirType('${t}')">${TYPE_ICONES[t]} ${t}</button>`).join('');
+      document.getElementById('type-ajout').addEventListener('change', () => {
+        const v = document.getElementById('type-ajout').value;
+        document.querySelectorAll('#type-chips .type-chip').forEach(b => b.classList.toggle('active', b.dataset.t === v));
+        majLibelles('ajout');
+      });
+      document.getElementById('edit-type').addEventListener('change', () => majLibelles('edit'));
     })();
     // Type déduit de la base qui a répondu (si la base ne le dit pas, on choisit dans le menu)
     const TYPE_PAR_SOURCE = {
@@ -1012,6 +1091,7 @@
       document.getElementById('edit-commentaire2').value = bd.commentaire2 || '';
       document.getElementById('edit-commentaire3').value = bd.commentaire3 || '';
       document.getElementById('edit-type').value = TYPES.includes(bd.type) ? bd.type : '';
+      majLibelles('edit');
       initMouvementModal(bd);
       document.getElementById('bd-modal').classList.remove('hidden');
     }
@@ -1490,11 +1570,11 @@
       if (!resultatsTitre.length) { zone.textContent = "Aucun résultat."; return; }
       resultatsTitre.forEach((r, idx) => {
         const row = document.createElement("div");
-        row.style.cssText = "display:flex;gap:10px;align-items:center;padding:8px;border:1px solid #ddd;border-radius:8px;margin-top:6px;cursor:pointer;background:#fff;color:#222;";
+        row.style.cssText = "display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:10px;margin-top:6px;cursor:pointer;background:var(--surface);color:var(--text);";
         if (r.img) { const im = document.createElement("img"); im.src = r.img; im.style.cssText = "width:40px;height:56px;object-fit:cover;border-radius:4px;"; im.onerror = () => im.remove(); row.appendChild(im); }
         const t = document.createElement("div"); t.style.fontSize = "0.9em";
         const b = document.createElement("strong"); b.textContent = r.titre; t.appendChild(b);
-        const sub = document.createElement("div"); sub.style.cssText = "color:#777;font-size:0.85em;";
+        const sub = document.createElement("div"); sub.style.cssText = "color:var(--muted);font-size:0.85em;";
         sub.textContent = [r.auteur, r.editeur, r.source].filter(Boolean).join(" · "); t.appendChild(sub);
         row.appendChild(t);
         row.onclick = () => choisirResultatTitre(idx);
@@ -1510,20 +1590,26 @@
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
       appliquerMiniature(r.img);
+      if (r.auteur || r.editeur) document.getElementById('plus-details').open = true;
       document.getElementById('resultats-titre').textContent = "";
       const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
-      document.getElementById('type-ajout').value = typeAuto;
+      setTypeAjout(typeAuto);
       afficherMessage(typeAuto ? `Fiche remplie (${r.source}) — type : ${typeAuto}` : `Fiche remplie (${r.source}) — choisissez le type de support`, typeAuto ? "#d4edda" : "#fff3cd", typeAuto ? "#155724" : "#856404");
     }
 
     async function rechercherBD(code) {
+      const sp = document.getElementById('recherche-spinner');
+      sp.classList.remove('hidden');
+      try { await rechercherBDInterne(code); } finally { sp.classList.add('hidden'); }
+    }
+    async function rechercherBDInterne(code) {
       code = code.replace(/[^0-9X]/gi, '');
       if (code.length < 8) return;
 
       afficherMessage("Recherche des infos et de la couverture...", "#fff3cd", "#856404");
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
-      document.getElementById('type-ajout').value = "";
+      setTypeAjout("");
 
       // Codes 978/979 = livres/BD (ISBN) ; sinon on commence par la musique.
       const estLivre = /^(978|979)/.test(code) || code.length === 10;
@@ -1540,8 +1626,9 @@
             document.getElementById('auteur').value = r.auteur || "";
             document.getElementById('editeur').value = r.editeur || "";
             appliquerMiniature(r.img);
+            if (r.auteur || r.editeur) document.getElementById('plus-details').open = true;
             const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
-            document.getElementById('type-ajout').value = typeAuto;
+            setTypeAjout(typeAuto);
             afficherMessage(typeAuto ? `Trouvé (${r.source}) — type : ${typeAuto}` : `Trouvé (${r.source}) — choisissez le type de support`, typeAuto ? "#d4edda" : "#fff3cd", typeAuto ? "#155724" : "#856404");
             return;
           }
@@ -1597,6 +1684,9 @@
       await requeteSheet(payload, "btn-ajouter", "Article ajouté à votre Google Sheet !");
       ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout', 'type-ajout'].forEach(id => document.getElementById(id).value = "");
       document.getElementById('preview-container').classList.add('hidden');
+      setTypeAjout("");
+      document.getElementById('plus-details').open = false;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       stockCache = [];
     }
 
@@ -1728,6 +1818,47 @@
       d.classList.toggle('hidden');
       if (!d.classList.contains('hidden')) renderDashboard();
     }
+    function appliquerVue() {
+      let grille = false;
+      try { grille = localStorage.getItem('vueStock') === 'grille'; } catch (_) {}
+      document.getElementById('liste-bd').classList.toggle('vue-grille', grille);
+      document.getElementById('btn-vue').textContent = grille ? '☰' : '▦';
+    }
+    function basculerVue() {
+      const grille = !document.getElementById('liste-bd').classList.contains('vue-grille');
+      try { localStorage.setItem('vueStock', grille ? 'grille' : 'liste'); } catch (_) {}
+      appliquerVue();
+    }
+    appliquerVue();
+    (function initGlisser() {
+      const liste = document.getElementById('liste-bd');
+      let sx = 0, sy = 0, dx = 0, card = null, actif = false;
+      liste.addEventListener('touchstart', e => {
+        const c = e.target.closest('.bd-card');
+        if (!c || e.target.closest('.card-menu, .comment-box, input, button')) { card = null; return; }
+        card = c; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; actif = false; c.style.transition = 'none';
+      }, { passive: true });
+      liste.addEventListener('touchmove', e => {
+        if (!card) return;
+        dx = e.touches[0].clientX - sx; const dy = e.touches[0].clientY - sy;
+        if (!actif) {
+          if (dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.5) actif = true;
+          else if (Math.abs(dy) > 12) { card.style.transition = ''; card.style.transform = ''; card = null; return; }
+        }
+        if (actif) card.style.transform = `translateX(${Math.max(dx, -120)}px)`;
+      }, { passive: true });
+      liste.addEventListener('touchend', () => {
+        if (!card) return;
+        card.style.transition = ''; card.style.transform = '';
+        if (actif && dx < -90) {
+          window.__swipe = Date.now();
+          ouvrirEditionBD(card.dataset.isbn, card.dataset.zone);
+          choisirMouvement(card.dataset.prete === '1' ? 'entree' : 'sortie');
+        }
+        card = null;
+      });
+    })();
+
     function filtrerParType(t) {
       document.getElementById('search-scope').value = 'tous';
       valeurScope = null;
@@ -1751,19 +1882,30 @@
           let attr = '';
           if (action) { dashActions.push({ champ: action, valeur: k }); attr = ` onclick="dashClic(${dashActions.length - 1})" style="cursor:pointer;"`; }
           return `<div${attr}><div style="display:flex;justify-content:space-between;font-size:0.88em;gap:8px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${echapperHtml(k)}</span><b>${n}</b></div>` +
-            `<div style="height:7px;background:rgba(127,127,127,0.2);border-radius:4px;margin:2px 0 7px;"><div style="height:100%;width:${Math.max(3, Math.round(n / pic * 100))}%;background:#8e44ad;border-radius:4px;"></div></div></div>`;
+            `<div style="height:7px;background:rgba(127,127,127,0.2);border-radius:4px;margin:2px 0 7px;"><div style="height:100%;width:${Math.max(3, Math.round(n / pic * 100))}%;background:var(--accent);border-radius:4px;"></div></div></div>`;
         }).join('') + (reste > 0 ? `<div style="font-size:0.8em;color:#888;">+ ${reste} autre(s)</div>` : '') + `</div>`;
+      };
+      const donut = () => {
+        const c = compter(b => TYPES.includes(b.type) ? b.type : 'Non classé'), tot = items.length;
+        if (!tot) return '';
+        let off = 0;
+        const segs = c.map(([k, n]) => { const p = n / tot * 100; const e = `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${TYPE_COULEURS[k] || '#9aa3b5'}" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${25 - off}"/>`; off += p; return e; }).join('');
+        const legende = c.map(([k, n]) => { dashActions.push({ champ: 'type', valeur: k });
+          return `<div onclick="dashClic(${dashActions.length - 1})" style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:0.88em;margin:3px 0;"><span style="width:10px;height:10px;border-radius:50%;background:${TYPE_COULEURS[k] || '#9aa3b5'};flex:none;"></span><span style="flex:1;">${TYPE_ICONES[k] || '❔'} ${echapperHtml(k)}</span><b>${n}</b></div>`; }).join('');
+        return `<div style="margin-top:14px;"><div style="font-weight:bold;margin-bottom:6px;">📦 Par type de support</div><div style="display:flex;align-items:center;gap:14px;">` +
+          `<svg viewBox="0 0 42 42" width="130" height="130" style="flex:none;">${segs}<text x="21" y="22.5" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">${tot}</text></svg>` +
+          `<div style="flex:1;min-width:0;">${legende}</div></div></div>`;
       };
       const prete = items.filter(b => b.statut === "Prêté").length;
       const avecComm = items.filter(b => txt(b.commentaire) || txt(b.commentaire2) || txt(b.commentaire3)).length;
       const kpi = (l, v) => `<div class="stat-item">${l} <span>${v}</span></div>`;
       d.innerHTML =
-        `<div style="border:1px solid #ccc;border-radius:12px;padding:12px;">` +
+        `<div style="border:1px solid var(--border);border-radius:12px;padding:12px;">` +
         `<label style="font-weight:bold;">Articles concernés</label>` +
         `<select id="dash-type" onchange="renderDashboard()" style="width:100%;padding:8px;margin:4px 0 10px;"><option value="tous">Tous les supports</option>` +
         TYPES.map(t => `<option value="${t}">${t}</option>`).join('') + `<option value="__vide">Non classé (sans type)</option></select>` +
         `<div class="stats-bar" style="margin-bottom:0">${kpi('Articles', items.length)}${kpi('Prêtés', prete)}${kpi('Avec commentaire', avecComm)}</div>` +
-        bloc('📦 Par type de support', compter(b => TYPES.includes(b.type) ? b.type : 'Non classé'), 'type') +
+        (choix === 'tous' ? donut() : '') +
         bloc('✍️ Par auteur / artiste', compter(b => txt(b.auteur)), 'auteur') +
         bloc('🏢 Par éditeur / label', compter(b => txt(b.editeur)), 'editeur') +
         bloc('📚 Par série', compter(b => txt(b.serie)), null) +
@@ -1783,6 +1925,18 @@
       document.getElementById('valeurs-scope').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    function renderTuilesTypes() {
+      const actif = (document.getElementById('filter-type') || {}).value || 'tous';
+      const compte = {};
+      stockCache.forEach(bd => { const t = TYPES.includes(bd.type) ? bd.type : 'Non classé'; compte[t] = (compte[t] || 0) + 1; });
+      const tuile = (val, label, n, col, ico) =>
+        `<div class="stat-item tuile-type${actif === val ? ' tuile-active' : ''}" style="cursor:pointer;--tc:${col}" onclick="filtrerParType('${val}')">${ico} ${label} <span>${n}</span></div>`;
+      let html = tuile('tous', 'Tous', stockCache.length, 'var(--accent)', '📚');
+      [...TYPES, 'Non classé'].filter(t => compte[t]).forEach(t => {
+        html += tuile(t === 'Non classé' ? '__vide' : t, t, compte[t], TYPE_COULEURS[t], TYPE_ICONES[t] || '❔');
+      });
+      document.getElementById('stats-types').innerHTML = html;
+    }
     function mettreAJourStats() {
       const total = stockCache.length;
       const prete = stockCache.filter(bd => bd.statut === "Prêté").length;
@@ -1792,12 +1946,7 @@
       document.getElementById('stat-dispo').innerText = dispo;
       document.getElementById('stat-prete').innerText = prete;
 
-      // Un rectangle par type de support présent dans le stock
-      const compte = {};
-      stockCache.forEach(bd => { const t = TYPES.includes(bd.type) ? bd.type : 'Non classé'; compte[t] = (compte[t] || 0) + 1; });
-      const ordre = [...TYPES, 'Non classé'].filter(t => compte[t]);
-      document.getElementById('stats-types').innerHTML = ordre.map(t =>
-        `<div class="stat-item" style="cursor:pointer" onclick="filtrerParType('${t === 'Non classé' ? '__vide' : t}')">${t} <span>${compte[t]}</span></div>`).join('');
+      renderTuilesTypes();
       if (!document.getElementById('dashboard').classList.contains('hidden')) renderDashboard();
     }
 
@@ -1826,7 +1975,7 @@
       const d = document.createElement('div');
       d.className = 'bd-cover-placeholder';
       d.style.background = img.dataset.col || '#888';
-      d.textContent = img.dataset.ini || '?';
+      d.textContent = img.dataset.ico || img.dataset.ini || '?';
       img.replaceWith(d);
     }
     function fermerMenusCartes() {
@@ -1861,6 +2010,7 @@
       const norm = s => (s || '').toString().trim().toLowerCase();
       const aCommentaire = bd => !!((bd.commentaire || '').trim() || (bd.commentaire2 || '').trim() || (bd.commentaire3 || '').trim());
       const filtreType = document.getElementById('filter-type').value;
+      renderTuilesTypes();
       const typeOk = bd => filtreType === 'tous' ? true : (filtreType === '__vide' ? !TYPES.includes(bd.type) : bd.type === filtreType);
       const statutOk = bd => typeOk(bd) && (filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
         : (filtreStatut === "avec_commentaire" ? aCommentaire(bd) : true);
@@ -1947,9 +2097,14 @@
         const estPrete = bd.statut === "Prêté";
         const imgUrl = bd.couverture || (bd.isbn ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-M.jpg?default=false` : "");
         const ini = initialesTitre(bd.titre), col = couleurTitre(bd.titre);
+        const typeOk2 = TYPES.includes(bd.type) ? bd.type : '';
+        const ico = TYPE_ICONES[typeOk2] || ini;
+        const tc = TYPE_COULEURS[typeOk2] || 'var(--green)';
+        const attr = v => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+        const bgPh = typeOk2 ? `color-mix(in srgb, ${tc} 22%, var(--surface2))` : col;
         const coverHtml = imgUrl
-          ? `<img class="bd-cover" src="${imgUrl}" alt="" loading="lazy" data-ini="${ini}" data-col="${col}" onerror="coverFallback(this)">`
-          : `<div class="bd-cover-placeholder" style="background:${col}">${ini}</div>`;
+          ? `<img class="bd-cover" src="${imgUrl}" alt="" loading="lazy" data-ini="${ini}" data-ico="${ico}" data-col="${bgPh}" onerror="coverFallback(this)">`
+          : `<div class="bd-cover-placeholder" style="background:${bgPh}">${ico}</div>`;
 
         const commTexte = (bd.commentaire || "").replace(/"/g, '&quot;');
         const hasComment = commTexte.length > 0;
@@ -1958,7 +2113,7 @@
         const zoneRaw = bd.zone || '';
 
         return entete + `
-          <div class="bd-card ${estPrete ? 'prete' : ''}" onclick="localiserDansBiblio('${zoneSafe}', '${titreSafe}')">
+          <div class="bd-card ${estPrete ? 'prete' : ''}" style="--tc:${tc}" data-isbn="${attr(bd.isbn)}" data-zone="${attr(bd.zone)}" data-prete="${estPrete ? 1 : 0}" onclick="if (Date.now() - (window.__swipe || 0) < 500) return; localiserDansBiblio('${zoneSafe}', '${titreSafe}')">
             ${coverHtml}
             <div class="bd-info">
               ${bd.serie ? `<div class="bd-serie">${bd.serie}</div>` : ''}
@@ -1966,7 +2121,7 @@
               <div class="bd-meta">${bd.auteur || 'Auteur inconnu'} · ${bd.editeur || 'Éditeur inconnu'}</div>
               <div class="bd-badges">
                 ${estPrete ? `<span class="badge badge-prete">📤 Prêté à ${bd.emprunteur || '?'}</span>` : `<span class="badge badge-stock">✅ En stock</span>`}
-                ${bd.type ? `<span class="badge" style="background:#ecf0f1;color:#2c3e50;">${echapperHtml(bd.type)}</span>` : ''}
+                ${typeOk2 ? `<span class="badge badge-type">${TYPE_ICONES[typeOk2]} ${echapperHtml(typeOk2)}</span>` : ''}
                 ${bd.zone ? `<span class="bd-zone-pill">📍 ${bd.zone}</span>` : ''}
               </div>
               <div class="comment-box" onclick="event.stopPropagation()">
