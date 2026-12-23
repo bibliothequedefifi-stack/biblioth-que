@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v33</title>
+  <title>Gestion Stock BD & Bibliothèque — v35</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -275,6 +275,11 @@
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 
+    .zone-picker { display: flex; gap: 8px; }
+    .zone-picker select { flex: 1; min-width: 0; }
+    .zone-hint { font-size: 0.82em; color: var(--green); margin-top: 6px; font-weight: 600; }
+    .zone-hint:empty { display: none; }
+
     /* ===== Finition ergonomique et visuelle : version 33 ===== */
     body { max-width: 760px; padding: 18px 16px calc(104px + env(safe-area-inset-bottom)); line-height: 1.45; }
     .tabs { max-width: 760px; }
@@ -329,6 +334,37 @@
     .vue-grille .card-menu-btn { top: 10px; right: 8px; width: 30px; height: 30px; font-size: 1.2em; background: rgba(0, 0, 0, 0.5); color: #fff; }
     .vue-grille .bd-card .card-menu { right: 4px; min-width: 180px; }
     .bd-card { touch-action: pan-y; }
+
+    /* ===== Refonte Mon stock (v35) ===== */
+    #filtres-avances { max-height: 45vh; overflow-y: auto; }
+    .stats-ligne { font-size: 0.88em; color: var(--muted); margin: 0 0 10px; }
+    .stats-ligne b { color: var(--text); font-size: 1.1em; }
+    .stats-ligne .stat-prete-n { color: var(--orange); }
+    .chips-types { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 0 8px; }
+    .chips-types::-webkit-scrollbar { display: none; }
+    .chip-type { flex: 0 0 auto; width: auto; margin: 0; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 20px; border: 2px solid var(--tc, var(--border)); background: var(--surface); color: var(--text); font-size: 0.82em; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .chip-type .n { background: color-mix(in srgb, var(--tc, #888) 18%, transparent); color: var(--tc, var(--muted)); border-radius: 10px; padding: 0 7px; }
+    .chip-type.actif { background: var(--tc); color: #fff; }
+    .chip-type.actif .n { background: rgba(255, 255, 255, 0.25); color: #fff; }
+    .filtres-actifs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filtres-actifs:not(:empty) { margin-top: 8px; }
+    .chip-actif { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 14px; background: var(--surface2); border: 1px solid var(--border); font-size: 0.8em; color: var(--text); }
+    .chip-actif button { width: 22px; height: 22px; min-height: 0; padding: 0; margin: 0; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1em; cursor: pointer; }
+    .chip-actif.tout button { width: auto; padding: 0 8px; border-radius: 10px; color: var(--accent); font-weight: 700; }
+    .groupe-lettre { scroll-margin-top: 170px; font-weight: 800; font-size: 0.95em; color: var(--accent); padding: 4px 6px 0; border-bottom: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+    .vue-grille .groupe-lettre { grid-column: 1 / -1; }
+    #index-az { position: fixed; right: 2px; top: 50%; transform: translateY(-50%); z-index: 450; display: flex; flex-direction: column; align-items: center; background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--border); border-radius: 12px; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #index-az div { width: 20px; font-size: 11px; line-height: 1.3; text-align: center; font-weight: 700; color: var(--accent); cursor: pointer; }
+    @media (max-width: 800px) { #view-stock.avec-index { margin-right: 24px; } }
+    .detail-top { display: flex; gap: 14px; align-items: flex-start; }
+    .detail-top .bd-cover, .detail-top .bd-cover-placeholder { width: 110px; height: 160px; border-radius: 10px; flex: none; object-fit: cover; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); }
+    .detail-top .bd-cover-placeholder { display: flex; align-items: center; justify-content: center; font-size: 3em; }
+    .detail-lignes { margin-top: 12px; font-size: 0.9em; }
+    .detail-lignes div { padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .detail-lignes .k { color: var(--muted); display: inline-block; min-width: 96px; }
+    .detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+    .detail-actions button { margin: 0; padding: 13px 6px; border: none; border-radius: 10px; font-weight: 700; font-size: 0.92em; color: #fff; cursor: pointer; width: auto; }
+    .detail-actions .large { grid-column: 1 / -1; }
   </style>
 </head>
 <body>
@@ -423,18 +459,14 @@
 
   <!-- ONGLET 3 : VISUALISATION DU STOCK -->
   <div id="view-stock" class="card hidden">
-    <div class="stats-bar">
-      <div class="stat-item">Total <span id="stat-total">-</span></div>
-      <div class="stat-item">En stock <span id="stat-dispo">-</span></div>
-      <div class="stat-item stat-prete">Prêtés <span id="stat-prete">-</span></div>
-    </div>
-    <div class="stats-bar" id="stats-types" style="margin-top:8px; flex-wrap:wrap; gap:8px;"></div>
+    <div class="stats-ligne"><b id="stat-total">-</b> articles · <b id="stat-dispo">-</b> en stock · <b id="stat-prete" class="stat-prete-n">-</b> prêtés</div>
 
     <button class="btn-refresh" onclick="chargerStock()">🔄 Actualiser la liste depuis Google Sheets</button>
     <button class="btn-refresh" style="background:#8e44ad;" onclick="basculerDashboard()">📊 Tableau de bord</button>
     <div id="dashboard" class="hidden" style="margin-bottom:12px;"></div>
 
     <div class="filters">
+      <div id="stats-types" class="chips-types"></div>
       <div class="search-row">
         <input type="text" id="search-stock" placeholder="🔍 Rechercher titre, série, auteur, éditeur, zone..." oninput="rechercheSaisie()">
         <button id="btn-vue" class="btn-filtres" onclick="basculerVue()" title="Liste / grille">▦</button>
@@ -462,17 +494,31 @@
         </select>
         <select id="sort-stock" onchange="filtrerStock()">
           <option value="recent">Tri : Plus récents</option>
-          <option value="titre">Tri : Titre (A-Z)</option>
+          <option value="titre" selected>Tri : Titre (A-Z)</option>
           <option value="auteur">Tri : Auteur (A-Z)</option>
           <option value="editeur">Tri : Éditeur (A-Z)</option>
           <option value="commentaire">Tri : Commentaire (A-Z)</option>
           <option value="zone">Tri : Zone (A-Z)</option>
         </select>
       </div>
+      <div class="filters-row">
+        <select id="filter-colonne" onchange="changerColonneFiltre()"></select>
+        <select id="filter-zone" onchange="filtrerStock()"></select>
       </div>
+      <div class="filters-row">
+        <select id="filter-rangement" onchange="filtrerStock()">
+          <option value="">À ranger : aucun filtre</option>
+          <option value="a_ranger">À ranger (sans type ou sans zone)</option>
+          <option value="sans_type">Sans type</option>
+          <option value="sans_zone">Sans zone</option>
+          <option value="doublons">Doublons possibles</option>
+        </select>
+      </div>
+      </div>
+      <div id="filtres-actifs" class="filtres-actifs"></div>
     </div>
 
-    <p class="info-note" style="margin-bottom:8px;">💡 Touchez une carte pour la localiser dans la bibliothèque, ou <strong>⋯</strong> pour modifier / prêter. ↔ Glissez vers la gauche pour prêter / rendre.</p>
+    <p class="info-note" style="margin-bottom:8px;">💡 Touchez une carte pour ouvrir sa fiche, ou <strong>⋯</strong> pour les actions rapides. ↔ Glissez vers la gauche pour prêter / rendre.</p>
 
     <div id="valeurs-scope" class="hidden"></div>
 
@@ -828,6 +874,11 @@
     </div>
   </div>
 
+  <div id="detail-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerDetail()">
+    <div class="bd-modal-box" id="detail-box"></div>
+  </div>
+  <div id="index-az" class="hidden" aria-label="Index alphabétique"></div>
+
   <div id="status"></div>
 
   <script>
@@ -926,6 +977,49 @@
       });
     }
     initBibliotheque();
+
+    // Sélecteur de zone en deux temps : d'abord la colonne (lettre), puis la zone (numéro).
+    // Le <select> d'origine reste caché et porte la valeur : le reste du code ne change pas.
+    function creerSelecteurZone(id, avecAide) {
+      const sel = document.getElementById(id);
+      const boite = document.createElement('div'); boite.className = 'zone-picker';
+      const L = document.createElement('select'), N = document.createElement('select');
+      L.setAttribute('aria-label', 'Colonne'); N.setAttribute('aria-label', 'Zone');
+      boite.append(L, N);
+      sel.parentNode.insertBefore(boite, sel);
+      let aide = null;
+      if (avecAide) { aide = document.createElement('div'); aide.className = 'zone-hint'; sel.parentNode.insertBefore(aide, sel); }
+      sel.classList.add('hidden');
+      const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      const decoupe = z => { const m = z.match(/^([A-Z])(.*)$/); return m ? [m[1], m[2]] : ['', z]; };
+      const toutes = () => [...sel.options].map(o => o.value).filter(Boolean);
+      function remplirNumeros(lettre) {
+        const nums = toutes().map(decoupe).filter(x => x[0] === lettre).map(x => x[1])
+          .sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || a.localeCompare(b));
+        N.innerHTML = '<option value="">Zone…</option>' + nums.map(n => `<option value="${n}">Zone ${n}</option>`).join('');
+        N.disabled = !lettre;
+      }
+      function sync() {
+        const cur = desc.get.call(sel);
+        const lettres = [...new Set(toutes().map(z => decoupe(z)[0]))];
+        const lettreCourante = cur ? decoupe(cur)[0] : L.value;
+        L.innerHTML = '<option value="">Colonne…</option>' + lettres.map(l => `<option value="${l}">Colonne ${l}</option>`).join('');
+        L.value = lettreCourante;
+        remplirNumeros(lettreCourante);
+        N.value = cur ? decoupe(cur)[1] : '';
+        if (aide) aide.textContent = cur ? `📍 Zone ${cur} conservée pour les prochains articles` : '';
+      }
+      L.addEventListener('change', () => { remplirNumeros(L.value); N.value = ''; desc.set.call(sel, ''); if (aide) aide.textContent = ''; });
+      N.addEventListener('change', () => {
+        desc.set.call(sel, N.value ? L.value + N.value : '');
+        if (aide) aide.textContent = sel.value ? `📍 Zone ${sel.value} conservée pour les prochains articles` : '';
+        sel.dispatchEvent(new Event('change'));
+      });
+      Object.defineProperty(sel, 'value', { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); }, configurable: true });
+      sync();
+    }
+    creerSelecteurZone('zone-ajout', true);
+    creerSelecteurZone('edit-zone', false);
 
     // =========================================================================
     // VUES : vue d'ensemble (5 colonnes) -> zoom sur une colonne
@@ -1732,7 +1826,7 @@
       document.getElementById('preview-container').classList.add('hidden');
       setTypeAjout("");
       document.getElementById('plus-details').open = false;
-      document.getElementById('btn-ajouter').textContent = '➕ Ajouter une autre BD';
+      document.getElementById('btn-ajouter').textContent = '➕ Ajouter un autre article';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       stockCache = [];
     }
@@ -1909,11 +2003,25 @@
       });
     })();
 
-    function filtrerParType(t) {
+    function reinitialiserFiltres() {
       document.getElementById('search-scope').value = 'tous';
       valeurScope = null;
       document.getElementById('search-stock').value = '';
+      document.getElementById('filter-type').value = 'tous';
+      document.getElementById('filter-statut').value = 'tous';
+      document.getElementById('filter-colonne').value = '';
+      changerColonneFiltre(false);
+      document.getElementById('filter-rangement').value = '';
+    }
+    function filtrerParType(t) {
+      reinitialiserFiltres();
       document.getElementById('filter-type').value = t;
+      filtrerStock();
+      document.getElementById('liste-bd').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    function filtrerARanger() {
+      reinitialiserFiltres();
+      document.getElementById('filter-rangement').value = 'a_ranger';
       filtrerStock();
       document.getElementById('liste-bd').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1977,14 +2085,19 @@
 
     function renderTuilesTypes() {
       const actif = (document.getElementById('filter-type') || {}).value || 'tous';
+      const rang = (document.getElementById('filter-rangement') || {}).value || '';
       const compte = {};
       stockCache.forEach(bd => { const t = TYPES.includes(bd.type) ? bd.type : 'Non classé'; compte[t] = (compte[t] || 0) + 1; });
-      const tuile = (val, label, n, col, ico) =>
-        `<div class="stat-item tuile-type${actif === val ? ' tuile-active' : ''}" style="cursor:pointer;--tc:${col}" onclick="filtrerParType('${val}')">${ico} ${label} <span>${n}</span></div>`;
-      let html = tuile('tous', 'Tous', stockCache.length, 'var(--accent)', '📚');
+      const chip = (val, label, n, col, ico, on, fn) =>
+        `<button type="button" class="chip-type${on ? ' actif' : ''}" style="--tc:${col}" onclick="${fn}('${val}')">${ico} ${label} <span class="n">${n}</span></button>`;
+      const toutActif = actif === 'tous' && !rang;
+      let html = chip('tous', 'Tous', stockCache.length, 'var(--accent)', '📚', toutActif, 'filtrerParType');
       [...TYPES, 'Non classé'].filter(t => compte[t]).forEach(t => {
-        html += tuile(t === 'Non classé' ? '__vide' : t, t, compte[t], TYPE_COULEURS[t], TYPE_ICONES[t] || '❔');
+        const val = t === 'Non classé' ? '__vide' : t;
+        html += chip(val, t, compte[t], TYPE_COULEURS[t], TYPE_ICONES[t] || '❔', actif === val && !rang, 'filtrerParType');
       });
+      const nr = calculerARanger().total;
+      if (nr > 0) html += `<button type="button" class="chip-type${rang === 'a_ranger' ? ' actif' : ''}" style="--tc:#c0504d" onclick="filtrerARanger()">🧹 À ranger <span class="n">${nr}</span></button>`;
       document.getElementById('stats-types').innerHTML = html;
     }
     function mettreAJourStats() {
@@ -1997,6 +2110,7 @@
       document.getElementById('stat-prete').innerText = prete;
 
       renderTuilesTypes();
+      majOptionsRangement();
       if (!document.getElementById('dashboard').classList.contains('hidden')) renderDashboard();
     }
 
@@ -2042,14 +2156,175 @@
     document.addEventListener('click', fermerMenusCartes);
     function basculerFiltres() { document.getElementById('filtres-avances').classList.toggle('hidden'); }
     function majIndicateurFiltres() {
-      const actif = document.getElementById('search-scope').value !== 'tous' || document.getElementById('filter-statut').value !== 'tous' || document.getElementById('sort-stock').value !== 'recent' || document.getElementById('filter-type').value !== 'tous';
+      const v = id => (document.getElementById(id) || {}).value;
+      const actif = v('search-scope') !== 'tous' || v('filter-statut') !== 'tous' || v('sort-stock') !== 'titre'
+        || v('filter-type') !== 'tous' || !!v('filter-colonne') || !!v('filter-zone') || !!v('filter-rangement');
       document.getElementById('btn-filtres').classList.toggle('actif', actif);
     }
+
+    // ===== Zones (filtre colonne puis zone) =====
+    function initFiltreZones() {
+      const zones = [...document.getElementById('zone-ajout').options].map(o => o.value).filter(Boolean);
+      const lettres = [...new Set(zones.map(z => z[0]))].sort();
+      document.getElementById('filter-colonne').innerHTML = '<option value="">Colonne : Toutes</option>' + lettres.map(l => `<option value="${l}">Colonne ${l}</option>`).join('');
+      changerColonneFiltre(false);
+    }
+    function changerColonneFiltre(declencher = true) {
+      const l = document.getElementById('filter-colonne').value;
+      const zones = [...document.getElementById('zone-ajout').options].map(o => o.value).filter(z => z && z[0] === l)
+        .sort((a, b) => (parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10)) || a.localeCompare(b));
+      const sz = document.getElementById('filter-zone');
+      sz.innerHTML = '<option value="">Zone : Toutes</option>' + zones.map(z => `<option value="${z}">Zone ${z}</option>`).join('');
+      sz.disabled = !l;
+      if (declencher) filtrerStock();
+    }
+
+    // ===== À ranger et doublons =====
+    function calculerDoublons() {
+      const norm = x => (x || '').toString().trim().toLowerCase();
+      const cles = new Map();
+      const cle = (bd) => { const k = []; if (norm(bd.isbn)) k.push('i:' + norm(bd.isbn)); if (norm(bd.titre)) k.push('t:' + norm(bd.titre) + '|' + norm(bd.type)); return k; };
+      stockCache.forEach(bd => cle(bd).forEach(k => cles.set(k, (cles.get(k) || 0) + 1)));
+      return new Set(stockCache.filter(bd => cle(bd).some(k => cles.get(k) > 1)));
+    }
+    function calculerARanger() {
+      let sansType = 0, sansZone = 0, total = 0;
+      stockCache.forEach(bd => {
+        const st = !TYPES.includes(bd.type), sz = !(bd.zone || '').toString().trim();
+        if (st) sansType++; if (sz) sansZone++; if (st || sz) total++;
+      });
+      return { sansType, sansZone, total };
+    }
+    function majOptionsRangement() {
+      const sel = document.getElementById('filter-rangement'); if (!sel) return;
+      const c = calculerARanger(), d = calculerDoublons().size, v = sel.value;
+      sel.options[0].textContent = 'À ranger : aucun filtre';
+      sel.options[1].textContent = `À ranger (sans type ou sans zone) — ${c.total}`;
+      sel.options[2].textContent = `Sans type — ${c.sansType}`;
+      sel.options[3].textContent = `Sans zone — ${c.sansZone}`;
+      sel.options[4].textContent = `Doublons possibles — ${d}`;
+      sel.value = v;
+    }
+
+    // ===== Pastilles des filtres actifs =====
+    function renderFiltresActifs() {
+      const g = id => document.getElementById(id).value;
+      const chips = [];
+      if (g('filter-type') !== 'tous') chips.push(['type', g('filter-type') === '__vide' ? 'Non classé' : `${TYPE_ICONES[g('filter-type')] || ''} ${g('filter-type')}`]);
+      const st = { 'En stock': 'En stock', 'Prêté': 'Prêtés', 'avec_commentaire': 'Avec commentaire' };
+      if (g('filter-statut') !== 'tous') chips.push(['statut', st[g('filter-statut')] || g('filter-statut')]);
+      if (g('filter-colonne')) chips.push(['colonne', 'Colonne ' + g('filter-colonne')]);
+      if (g('filter-zone')) chips.push(['zone', 'Zone ' + g('filter-zone')]);
+      const rg = { a_ranger: 'À ranger', sans_type: 'Sans type', sans_zone: 'Sans zone', doublons: 'Doublons possibles' };
+      if (g('filter-rangement')) chips.push(['rangement', '🧹 ' + rg[g('filter-rangement')]]);
+      const sc = g('search-scope');
+      if (valeurScope !== null && (sc === 'auteur' || sc === 'editeur' || sc === 'commentaire'))
+        chips.push(['valeur', `${{ auteur: 'Auteur', editeur: 'Éditeur', commentaire: 'Commentaire' }[sc]} : ${valeurScope || '(non renseigné)'}`]);
+      if (g('search-stock').trim()) chips.push(['recherche', `« ${g('search-stock').trim()} »`]);
+      let html = chips.map(([k, l]) => `<span class="chip-actif">${echapperHtml(l)}<button type="button" aria-label="Retirer ce filtre" onclick="retirerFiltre('${k}')">✕</button></span>`).join('');
+      if (chips.length > 1) html += `<span class="chip-actif tout"><button type="button" onclick="reinitialiserFiltres(); filtrerStock();">Tout effacer</button></span>`;
+      document.getElementById('filtres-actifs').innerHTML = html;
+    }
+    function retirerFiltre(k) {
+      const set = (id, v) => { document.getElementById(id).value = v; };
+      if (k === 'type') set('filter-type', 'tous');
+      else if (k === 'statut') set('filter-statut', 'tous');
+      else if (k === 'colonne') { set('filter-colonne', ''); changerColonneFiltre(false); }
+      else if (k === 'zone') set('filter-zone', '');
+      else if (k === 'rangement') set('filter-rangement', '');
+      else if (k === 'valeur') { valeurScope = null; set('search-scope', 'tous'); }
+      else if (k === 'recherche') set('search-stock', '');
+      filtrerStock();
+    }
+
+    // ===== Index alphabétique =====
+    let indexAzDispo = false;
+    function lettreIndex(t) {
+      const c = (t || '').toString().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').charAt(0).toUpperCase();
+      return /[A-Z]/.test(c) ? c : '#';
+    }
+    function majIndexAz(lettres) {
+      indexAzDispo = lettres.length > 1;
+      document.getElementById('index-az').innerHTML = lettres.map(l => `<div data-l="${l === '#' ? 'hash' : l}">${l}</div>`).join('');
+      afficherIndexAz();
+    }
+    function afficherIndexAz() {
+      const visible = indexAzDispo && ongletActif === 'stock';
+      document.getElementById('index-az').classList.toggle('hidden', !visible);
+      document.getElementById('view-stock').classList.toggle('avec-index', visible);
+    }
+    (function initIndexAz() {
+      const idx = document.getElementById('index-az');
+      let derniere = null;
+      const sauter = l => { const h = document.getElementById('lettre-' + l); if (h) h.scrollIntoView({ block: 'start' }); };
+      idx.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) sauter(b.dataset.l); });
+      idx.addEventListener('touchmove', e => {
+        const t = e.touches[0], el = document.elementFromPoint(t.clientX, t.clientY);
+        const b = el && el.closest ? el.closest('#index-az [data-l]') : null;
+        if (b && b.dataset.l !== derniere) { derniere = b.dataset.l; sauter(derniere); }
+        e.preventDefault();
+      }, { passive: false });
+      idx.addEventListener('touchend', () => { derniere = null; });
+    })();
+
+    // ===== Fiche détaillée (touche sur une carte) =====
+    let detailBd = null;
+    function formaterDate(d) {
+      if (!d) return '';
+      const m = String(d).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) return `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}`;
+      const t = new Date(d);
+      return isNaN(t) ? String(d) : t.toLocaleDateString('fr-FR');
+    }
+    function ouvrirDetailCarte(el) { ouvrirDetail(el.dataset.isbn, el.dataset.zone); }
+    function ouvrirDetail(isbn, zone) {
+      const bd = trouverBD(isbn, zone); if (!bd) return;
+      detailBd = bd;
+      const t = TYPES.includes(bd.type) ? bd.type : '';
+      const tc = TYPE_COULEURS[t] || 'var(--green)', ico = TYPE_ICONES[t] || initialesTitre(bd.titre);
+      const prete = bd.statut === 'Prêté';
+      const imgUrl = bd.couverture || (bd.isbn ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-M.jpg?default=false` : '');
+      const bg = t ? `color-mix(in srgb, ${tc} 22%, var(--surface2))` : couleurTitre(bd.titre);
+      const cover = imgUrl
+        ? `<img class="bd-cover" src="${echapperHtml(imgUrl)}" alt="" data-ini="${echapperHtml(initialesTitre(bd.titre))}" data-ico="${ico}" data-col="${bg}" onerror="coverFallback(this)">`
+        : `<div class="bd-cover-placeholder" style="background:${bg}">${ico}</div>`;
+      const ligne = (k, v) => v ? `<div><span class="k">${k}</span>${v}</div>` : '';
+      const comms = [bd.commentaire, bd.commentaire2, bd.commentaire3].map(x => (x || '').toString().trim()).filter(Boolean);
+      document.getElementById('detail-box').style.setProperty('--tc', tc);
+      document.getElementById('detail-box').innerHTML =
+        `<div class="detail-top">${cover}<div style="min-width:0;">` +
+        (bd.serie ? `<div class="bd-serie" style="font-size:0.75em;text-transform:uppercase;letter-spacing:.04em;color:var(--blue);font-weight:700;">${echapperHtml(bd.serie)}</div>` : '') +
+        `<h3 style="margin:2px 0 6px;color:var(--text);">${echapperHtml(bd.titre || 'Sans titre')}</h3>` +
+        `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.auteur || 'Auteur inconnu')}</div>` +
+        `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.editeur || 'Éditeur inconnu')}</div>` +
+        `<div class="bd-badges" style="margin-top:8px;">${t ? `<span class="badge badge-type" style="--tc:${tc}">${TYPE_ICONES[t]} ${t}</span>` : ''}` +
+        (prete ? `<span class="badge badge-prete">📤 Prêté</span>` : `<span class="badge badge-stock">✅ En stock</span>`) + `</div></div></div>` +
+        `<div class="detail-lignes">` +
+        ligne('Zone', bd.zone ? `📍 ${echapperHtml(bd.zone)}` : '<span style="color:var(--muted)">Non rangé</span>') +
+        (prete ? ligne('Prêté à', echapperHtml(bd.emprunteur || '?') + (bd.date ? ` · depuis le ${echapperHtml(formaterDate(bd.date))}` : '')) : '') +
+        ligne('Code-barres', echapperHtml(bd.isbn || '')) +
+        comms.map((c, i) => ligne(comms.length > 1 ? `Commentaire ${i + 1}` : 'Commentaire', echapperHtml(c))).join('') +
+        `</div>` +
+        `<div class="detail-actions">` +
+        (bd.zone ? `<button style="background:#2980b9;" onclick="detailLocaliser()">📍 Localiser</button>` : `<button style="background:#95a5a6;" disabled>📍 Pas de zone</button>`) +
+        `<button style="background:#27ae60;" onclick="detailModifier(false)">✏️ Modifier</button>` +
+        `<button class="large" style="background:${prete ? '#e67e22' : '#8e44ad'};" onclick="detailModifier(true)">${prete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>` +
+        `<button class="large" style="background:#7f8c8d;" onclick="fermerDetail()">Fermer</button></div>`;
+      document.getElementById('detail-modal').classList.remove('hidden');
+    }
+    function fermerDetail() { document.getElementById('detail-modal').classList.add('hidden'); }
+    function detailLocaliser() { const b = detailBd; fermerDetail(); if (b) localiserDansBiblio(b.zone, b.titre); }
+    function detailModifier(mouvement) {
+      const b = detailBd; fermerDetail(); if (!b) return;
+      ouvrirEditionBD(b.isbn, b.zone || '');
+      if (mouvement) choisirMouvement(b.statut === 'Prêté' ? 'entree' : 'sortie');
+    }
+    initFiltreZones();
 
     function filtrerStock() {
       const recherche = document.getElementById('search-stock').value.toLowerCase();
       const filtreStatut = document.getElementById('filter-statut').value;
-      const critereTri = document.getElementById('sort-stock').value;
+      let critereTri = document.getElementById('sort-stock').value;
       const container = document.getElementById('liste-bd');
       majIndicateurFiltres();
 
@@ -2061,8 +2336,21 @@
       const aCommentaire = bd => !!((bd.commentaire || '').trim() || (bd.commentaire2 || '').trim() || (bd.commentaire3 || '').trim());
       const filtreType = document.getElementById('filter-type').value;
       renderTuilesTypes();
+      renderFiltresActifs();
+      majIndexAz([]);
       const typeOk = bd => filtreType === 'tous' ? true : (filtreType === '__vide' ? !TYPES.includes(bd.type) : bd.type === filtreType);
-      const statutOk = bd => typeOk(bd) && ((filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
+      const colF = document.getElementById('filter-colonne').value, zoneF = document.getElementById('filter-zone').value, rangF = document.getElementById('filter-rangement').value;
+      const dbl = rangF === 'doublons' ? calculerDoublons() : null;
+      if (rangF === 'doublons') critereTri = 'titre';
+      const zoneOk = bd => { const z = (bd.zone || '').toString().trim().toUpperCase(); if (zoneF) return z === zoneF.toUpperCase(); if (colF) return z.startsWith(colF); return true; };
+      const rangeOk = bd => {
+        const sansT = !TYPES.includes(bd.type), sansZ = !(bd.zone || '').toString().trim();
+        if (rangF === 'sans_type') return sansT; if (rangF === 'sans_zone') return sansZ;
+        if (rangF === 'a_ranger') return sansT || sansZ; if (rangF === 'doublons') return dbl.has(bd);
+        return true;
+      };
+      const autresOk = bd => typeOk(bd) && zoneOk(bd) && rangeOk(bd);
+      const statutOk = bd => autresOk(bd) && ((filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
         : (filtreStatut === "avec_commentaire" ? aCommentaire(bd) : true));
 
       if (!champ) { panneau.innerHTML = ''; panneau.classList.add('hidden'); }
@@ -2095,7 +2383,7 @@
       }
 
       let resultats = stockCache.filter(bd => {
-        if (!typeOk(bd)) return false;
+        if (!autresOk(bd)) return false;
         let matchStatut = true;
         if (filtreStatut === "En stock" || filtreStatut === "Prêté") {
           matchStatut = (bd.statut === filtreStatut);
@@ -2137,9 +2425,14 @@
         return;
       }
 
-      let dernierGroupe = null;
-      container.innerHTML = resultats.map((bd, idx) => {
+      let dernierGroupe = null, derniereLettre = null;
+      const lettresPresentes = [];
+      const htmlListe = resultats.map((bd, idx) => {
         let entete = '';
+        if (critereTri === 'titre') {
+          const L = lettreIndex(bd.titre);
+          if (L !== derniereLettre) { entete = `<div class="groupe-lettre" id="lettre-${L === '#' ? 'hash' : L}">${L}</div>`; derniereLettre = L; lettresPresentes.push(L); }
+        }
         if (critereTri === 'auteur' || critereTri === 'editeur') {
           const g = (bd[critereTri] || '').toString().trim() || (critereTri === 'auteur' ? 'Auteur inconnu' : 'Éditeur inconnu');
           if (g !== dernierGroupe) { entete = `<div class="groupe-titre">${critereTri === 'auteur' ? '✍️' : '🏢'} ${g}</div>`; dernierGroupe = g; }
@@ -2163,7 +2456,7 @@
         const zoneRaw = bd.zone || '';
 
         return entete + `
-          <div class="bd-card ${estPrete ? 'prete' : ''}" style="--tc:${tc}" data-isbn="${attr(bd.isbn)}" data-zone="${attr(bd.zone)}" data-prete="${estPrete ? 1 : 0}" onclick="if (Date.now() - (window.__swipe || 0) < 500) return; localiserDansBiblio('${zoneSafe}', '${titreSafe}')">
+          <div class="bd-card ${estPrete ? 'prete' : ''}" style="--tc:${tc}" data-isbn="${attr(bd.isbn)}" data-zone="${attr(bd.zone)}" data-prete="${estPrete ? 1 : 0}" onclick="if (Date.now() - (window.__swipe || 0) < 500) return; ouvrirDetailCarte(this)">
             ${coverHtml}
             <div class="bd-info">
               ${bd.serie ? `<div class="bd-serie">${bd.serie}</div>` : ''}
@@ -2173,6 +2466,7 @@
                 ${estPrete ? `<span class="badge badge-prete">📤 Prêté à ${bd.emprunteur || '?'}</span>` : `<span class="badge badge-stock">✅ En stock</span>`}
                 ${typeOk2 ? `<span class="badge badge-type">${TYPE_ICONES[typeOk2]} ${echapperHtml(typeOk2)}</span>` : ''}
                 ${bd.zone ? `<span class="bd-zone-pill">📍 ${bd.zone}</span>` : ''}
+                ${dbl && dbl.has(bd) ? `<span class="badge badge-prete">⚠️ Doublon ?</span>` : ''}
               </div>
               <div class="comment-box" onclick="event.stopPropagation()">
                 <div id="comm-view-${idx}">${hasComment ? `<div class="comment-display">💬 ${bd.commentaire}</div>` : ''}</div>
@@ -2194,6 +2488,8 @@
           </div>
         `;
       }).join('');
+      container.innerHTML = htmlListe;
+      majIndexAz(critereTri === 'titre' ? lettresPresentes : []);
     }
 
     function preparerMouvement(event, isbn, type) {
@@ -2216,6 +2512,7 @@
       document.getElementById('view-biblio').classList.toggle('hidden', tab !== 'biblio');
       document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio');
       document.getElementById('status').style.display = 'none';
+      afficherIndexAz();
 
       if (tab === 'biblio') majBadgesModules();
       if ((tab === 'stock' || tab === 'biblio') && stockCache.length === 0) {
