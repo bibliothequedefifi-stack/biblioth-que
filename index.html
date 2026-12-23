@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque</title>
+  <title>Gestion Stock BD & Bibliothèque — v34</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -273,6 +273,39 @@
     @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes slideDown { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+
+    .zone-picker { display: flex; gap: 8px; }
+    .zone-picker select { flex: 1; min-width: 0; }
+    .zone-hint { font-size: 0.82em; color: var(--green); margin-top: 6px; font-weight: 600; }
+    .zone-hint:empty { display: none; }
+
+    /* ===== Finition ergonomique et visuelle : version 33 ===== */
+    body { max-width: 760px; padding: 18px 16px calc(104px + env(safe-area-inset-bottom)); line-height: 1.45; }
+    .tabs { max-width: 760px; }
+    .card { padding: clamp(16px, 2.5vw, 22px); border: 1px solid var(--border); }
+    .tab { min-height: 54px; font-size: 0.74em; }
+    label { margin-top: 15px; color: var(--text); font-size: 0.86em; letter-spacing: .01em; }
+    input, select, textarea { min-height: 44px; padding: 11px 12px; }
+    input::placeholder, textarea::placeholder { color: var(--muted); opacity: .78; }
+    button.action-btn { min-height: 48px; margin-top: 18px; font-size: 1em; letter-spacing: .01em; box-shadow: 0 3px 8px color-mix(in srgb, var(--green) 22%, transparent); }
+    .btn-secondaire { min-height: 38px; }
+    .plus-details { margin-top: 16px; }
+    .plus-details summary { color: var(--primary); }
+    .stats-bar { margin: 4px 0 14px; }
+    .stat-item { padding: 12px 8px; }
+    .bd-card { border-radius: 12px; }
+    .bd-card:focus-visible, button:focus-visible, .tab:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 65%, white); outline-offset: 2px; }
+    #status { font-size: .92em; }
+    @media (min-width: 700px) {
+      body { padding-top: 24px; }
+      .card { padding: 22px 26px; }
+    }
+    @media (max-width: 420px) {
+      body { padding-left: 10px; padding-right: 10px; }
+      .card { padding: 14px; }
+      .tab { font-size: .67em; }
+    }
 
     /* ===== Améliorations v31 ===== */
     .btn-secondaire { margin-top: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--text); cursor: pointer; font-size: 0.9em; width: auto; }
@@ -885,8 +918,62 @@
         opt.textContent = `Zone ${id}`;
         selectZone.appendChild(opt);
       });
+      // Retrouver la dernière zone utilisée, y compris après fermeture de la page.
+      try {
+        const derniereZone = localStorage.getItem('bd_derniere_zone');
+        if (derniereZone && zones.includes(derniereZone)) selectZone.value = derniereZone;
+      } catch (e) { /* stockage local indisponible : l'application reste utilisable */ }
+      selectZone.addEventListener('change', () => {
+        try {
+          if (selectZone.value) localStorage.setItem('bd_derniere_zone', selectZone.value);
+          else localStorage.removeItem('bd_derniere_zone');
+        } catch (e) { /* stockage local indisponible */ }
+      });
     }
     initBibliotheque();
+
+    // Sélecteur de zone en deux temps : d'abord la colonne (lettre), puis la zone (numéro).
+    // Le <select> d'origine reste caché et porte la valeur : le reste du code ne change pas.
+    function creerSelecteurZone(id, avecAide) {
+      const sel = document.getElementById(id);
+      const boite = document.createElement('div'); boite.className = 'zone-picker';
+      const L = document.createElement('select'), N = document.createElement('select');
+      L.setAttribute('aria-label', 'Colonne'); N.setAttribute('aria-label', 'Zone');
+      boite.append(L, N);
+      sel.parentNode.insertBefore(boite, sel);
+      let aide = null;
+      if (avecAide) { aide = document.createElement('div'); aide.className = 'zone-hint'; sel.parentNode.insertBefore(aide, sel); }
+      sel.classList.add('hidden');
+      const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      const decoupe = z => { const m = z.match(/^([A-Z])(.*)$/); return m ? [m[1], m[2]] : ['', z]; };
+      const toutes = () => [...sel.options].map(o => o.value).filter(Boolean);
+      function remplirNumeros(lettre) {
+        const nums = toutes().map(decoupe).filter(x => x[0] === lettre).map(x => x[1])
+          .sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || a.localeCompare(b));
+        N.innerHTML = '<option value="">Zone…</option>' + nums.map(n => `<option value="${n}">Zone ${n}</option>`).join('');
+        N.disabled = !lettre;
+      }
+      function sync() {
+        const cur = desc.get.call(sel);
+        const lettres = [...new Set(toutes().map(z => decoupe(z)[0]))];
+        const lettreCourante = cur ? decoupe(cur)[0] : L.value;
+        L.innerHTML = '<option value="">Colonne…</option>' + lettres.map(l => `<option value="${l}">Colonne ${l}</option>`).join('');
+        L.value = lettreCourante;
+        remplirNumeros(lettreCourante);
+        N.value = cur ? decoupe(cur)[1] : '';
+        if (aide) aide.textContent = cur ? `📍 Zone ${cur} conservée pour les prochains articles` : '';
+      }
+      L.addEventListener('change', () => { remplirNumeros(L.value); N.value = ''; desc.set.call(sel, ''); if (aide) aide.textContent = ''; });
+      N.addEventListener('change', () => {
+        desc.set.call(sel, N.value ? L.value + N.value : '');
+        if (aide) aide.textContent = sel.value ? `📍 Zone ${sel.value} conservée pour les prochains articles` : '';
+        sel.dispatchEvent(new Event('change'));
+      });
+      Object.defineProperty(sel, 'value', { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); }, configurable: true });
+      sync();
+    }
+    creerSelecteurZone('zone-ajout', true);
+    creerSelecteurZone('edit-zone', false);
 
     // =========================================================================
     // VUES : vue d'ensemble (5 colonnes) -> zoom sur une colonne
@@ -1274,6 +1361,7 @@
       if (!zoneSelectionnee) return;
       switchTab('ajout');
       document.getElementById('zone-ajout').value = zoneSelectionnee;
+      try { localStorage.setItem('bd_derniere_zone', zoneSelectionnee); } catch (e) {}
       afficherMessage(`Zone ${zoneSelectionnee} présélectionnée pour votre prochain ajout !`, "#d4edda", "#155724");
     }
 
@@ -1681,11 +1769,18 @@
         return;
       }
 
-      await requeteSheet(payload, "btn-ajouter", "Article ajouté à votre Google Sheet !");
+      const zoneConservee = payload.zone;
+      const envoiReussi = await requeteSheet(payload, "btn-ajouter", "Article ajouté à votre Google Sheet !");
+      if (!envoiReussi) return;
       ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout', 'type-ajout'].forEach(id => document.getElementById(id).value = "");
+      document.getElementById('zone-ajout').value = zoneConservee;
+      if (zoneConservee) {
+        try { localStorage.setItem('bd_derniere_zone', zoneConservee); } catch (e) {}
+      }
       document.getElementById('preview-container').classList.add('hidden');
       setTypeAjout("");
       document.getElementById('plus-details').open = false;
+      document.getElementById('btn-ajouter').textContent = '➕ Ajouter un autre article';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       stockCache = [];
     }
@@ -1777,10 +1872,13 @@
         });
         
         afficherMessage("✅ " + messageConfirmation, "#d4edda", "#155724");
+        return true;
       } catch (error) {
         afficherMessage("❌ Erreur réseau : vérifiez votre connexion internet.", "#f8d7da", "#721c24");
+        return false;
+      } finally {
+        btn.disabled = false;
       }
-      btn.disabled = false;
     }
 
     function chargerStock(callbackApresChargement = null) {
@@ -2012,8 +2110,8 @@
       const filtreType = document.getElementById('filter-type').value;
       renderTuilesTypes();
       const typeOk = bd => filtreType === 'tous' ? true : (filtreType === '__vide' ? !TYPES.includes(bd.type) : bd.type === filtreType);
-      const statutOk = bd => typeOk(bd) && (filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
-        : (filtreStatut === "avec_commentaire" ? aCommentaire(bd) : true);
+      const statutOk = bd => typeOk(bd) && ((filtreStatut === "En stock" || filtreStatut === "Prêté") ? bd.statut === filtreStatut
+        : (filtreStatut === "avec_commentaire" ? aCommentaire(bd) : true));
 
       if (!champ) { panneau.innerHTML = ''; panneau.classList.add('hidden'); }
       else panneau.classList.remove('hidden');
