@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v42</title>
+  <title>Gestion Stock BD & Bibliothèque — v44</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -562,8 +562,9 @@
   <!-- ONGLET 1 : AJOUT AU STOCK -->
   <div id="form-ajout" class="card">
     <div class="mode-switch"><button type="button" class="on" onclick="switchTab('ajout')">➕ Un article</button><button type="button" onclick="switchTab('rafale')">⚡ Rangement en rafale</button></div>
-    <label>Code-barres (ISBN / EAN)</label>
-    <input type="text" id="isbn" placeholder="Scannez ou tapez le code-barres..." onchange="rechercherBD(this.value)">
+    <label>Code-barres (ISBN / EAN) — facultatif</label>
+    <input type="text" id="isbn" placeholder="Scannez, tapez… ou laissez vide" onchange="rechercherBD(this.value)">
+    <button type="button" class="btn-secondaire" onclick="ouvrirReco('ajout')">📸 Reconnaître depuis une photo</button>
     <div id="recherche-spinner" class="hidden" style="margin-top:8px;font-size:0.9em;color:var(--muted);"><span class="spinner"></span> Recherche dans les bases…</div>
     <div id="alerte-doublon" class="hidden"></div>
 
@@ -602,7 +603,8 @@
       <input type="text" id="editeur" placeholder="Ex: Dupuis, Dargaud...">
 
       <label id="lbl-serie">N° de Série / Tome (Saisie manuelle)</label>
-      <input type="text" id="serie" placeholder="Ex: Tome 4 - Astérix">
+      <input type="text" id="serie" placeholder="Ex: Tome 4 - Astérix" list="series-connues" onfocus="majListeSeries()" oninput="majIndiceSerie()">
+      <div id="serie-hint" class="info-note" style="margin:2px 0 0;"></div>
 
       <label>Commentaire (Optionnel)</label>
       <input type="text" id="commentaire-ajout" placeholder="Ex: Édition originale, dédicacé, état...">
@@ -1055,19 +1057,24 @@
     <p class="info-note" style="margin:0 0 8px;">En magasin, scannez un code-barres : l'appli dit si vous l'avez déjà.</p>
     <label>Code-barres (scanner ou saisir)</label>
     <input type="text" id="envie-code" inputmode="numeric" placeholder="Scannez ou tapez le code-barres..." onchange="envieScan(this.value)">
+    <button type="button" class="btn-secondaire" onclick="ouvrirReco('envies')">📸 Reconnaître depuis une photo</button>
     <div id="envie-verdict"></div>
+    <label>Ou chercher par titre</label>
+    <input type="text" id="envie-titre" placeholder="Ex : Blacksad, Abbey Road..." onkeydown="if(event.key==='Enter'){envieRechercherTitre();}">
+    <button type="button" class="btn-secondaire" onclick="envieRechercherTitre()">🔎 Chercher par titre</button>
+    <div id="envie-resultats" style="font-size:0.9em;color:#777;"></div>
     <details id="envie-details" class="plus-details" style="margin-top:10px;">
-      <summary>✍️ Ajouter à la main (titre, type)</summary>
-      <label>Titre</label><input type="text" id="envie-titre" placeholder="Ex : Blacksad — Tome 7">
+      <summary>✍️ Ajouter à la main (auteur, type, note)</summary>
       <label>Auteur / Artiste (facultatif)</label><input type="text" id="envie-auteur">
       <label>Type</label><select id="envie-type"></select>
       <label>Note (facultatif)</label><input type="text" id="envie-note" placeholder="Ex : édition intégrale, chez Fnac...">
-      <button type="button" class="action-btn" onclick="envieAjouterForm()">⭐ Ajouter à la liste</button>
+      <button type="button" class="action-btn" onclick="envieAjouterForm()">⭐ Ajouter « le titre ci-dessus » à la liste</button>
     </details>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
       <b id="envies-compte">Ma liste</b>
       <button type="button" class="mini-btn" onclick="ouvrirPdf('envies')">📄 PDF</button>
     </div>
+    <input type="search" id="envie-recherche" placeholder="🔍 Filtrer ma liste…" oninput="filtrerEnvies()" style="margin-top:8px;">
     <div id="envies-liste"></div>
     <p id="envies-note" class="info-note hidden"></p>
   </div>
@@ -1101,6 +1108,10 @@
       <p class="info-note">Les caractères non latins (japonais, emoji…) ne s'impriment pas dans le PDF.</p>
     </div>
   </div>
+  <div id="reco-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerReco()">
+    <div class="bd-modal-box" id="reco-box"></div>
+  </div>
+  <div id="scan-tmp" style="position:fixed;left:-9999px;top:0;width:320px;height:320px;overflow:hidden;"></div>
   <div id="zone-impression"></div>
 
   <!-- FENÊTRE MODIFIER / SUPPRIMER UNE BD -->
@@ -1552,7 +1563,7 @@
       }
 
       listContainer.innerHTML = bdsDeLaZone.map(bd => {
-        const imgUrl = bd.couverture || (bd.isbn ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-S.jpg?default=false` : "");
+        const imgUrl = bd.couverture || (bd.isbn && !estCodeInterne(bd.isbn) ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-S.jpg?default=false` : "");
         const imgTag = imgUrl ? `<img src="${imgUrl}" onerror="this.style.display='none'">` : '';
         const statutBadge = bd.statut === "Prêté" 
           ? `<span style="color:#d35400; font-weight:bold; font-size:0.8em;">Prêté (${bd.emprunteur})</span>`
@@ -1589,7 +1600,7 @@
       const sel = document.getElementById('edit-zone');
       sel.innerHTML = '<option value="">-- Aucune zone --</option>' + [...document.getElementById('zone-ajout').options].filter(o => o.value).map(o => `<option value="${o.value}">${o.textContent}</option>`).join('');
       sel.value = bd.zone || '';
-      document.getElementById('bd-modal-isbn').textContent = 'ISBN : ' + bd.isbn;
+      document.getElementById('bd-modal-isbn').textContent = estCodeInterne(bd.isbn) ? 'Sans code-barres' : 'ISBN : ' + bd.isbn;
       document.getElementById('edit-titre').value = bd.titre || '';
       document.getElementById('edit-auteur').value = bd.auteur || '';
       document.getElementById('edit-editeur').value = bd.editeur || '';
@@ -1851,19 +1862,25 @@
       const i = d.items[0].volumeInfo;
       let img = i.imageLinks ? (i.imageLinks.thumbnail || i.imageLinks.smallThumbnail || "").replace("http://", "https://") : "";
       if (!img) img = `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`;
-      return { titre: i.title || "", auteur: (i.authors || []).join(", "), editeur: i.publisher || "", img, source: "Google Books",
+      return { titre: i.title || "", titreComplet: [i.title, i.subtitle].filter(Boolean).join(" : "), auteur: (i.authors || []).join(", "), editeur: i.publisher || "", img, source: "Google Books",
         type: (i.categories || []).join(" ").match(/manga/i) ? "Manga" : (i.categories || []).join(" ").match(/comic|graphic|bande dess/i) ? "BD" : ((i.categories || []).length ? "Livre" : "") };
     }
     async function chercherOpenLibrary(code) {
       const d = await fetchJSON(`https://openlibrary.org/api/books?bibkeys=ISBN:${code}&format=json&jscmd=data`);
       const i = d[`ISBN:${code}`];
       if (!i) return null;
+      let serieOL = "";
+      try {
+        const ed = await fetchJSON(`https://openlibrary.org/isbn/${code}.json`);
+        const sr = lireSerieTexte(Array.isArray(ed.series) ? ed.series[0] : "");
+        if (sr && sr.nom.length >= 2) serieOL = formaterSerie(sr.nom, sr.num);
+      } catch (_) {}
       return {
         titre: i.title || "",
         auteur: (i.authors || []).map(a => a.name).join(", "),
         editeur: i.publishers && i.publishers[0] ? i.publishers[0].name : "",
         img: i.cover ? (i.cover.medium || i.cover.small || "") : `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`,
-        source: "Open Library"
+        source: "Open Library", serie: serieOL
       };
     }
     async function chercherBnF(code) {
@@ -1924,8 +1941,11 @@
         const df = Array.from(x2.getElementsByTagName("datafield")).filter(d => d.getAttribute("tag") === tag);
         return df.map(d => Array.from(d.getElementsByTagName("subfield")).filter(f => f.getAttribute("code") === sf).map(f => f.textContent.trim()).join(" ")).filter(Boolean);
       };
-      const titre = (champ("200", "a")[0] || "").replace(/[\s\/:;,.]+$/, "");
+      const nettoye = x => (x || "").replace(/[\s\/:;,.]+$/, "");
+      const a200 = nettoye(champ("200", "a")[0]), h200 = nettoye(champ("200", "h")[0]), i200 = nettoye(champ("200", "i")[0]);
+      const titre = a200 && i200 ? `${a200} - ${i200}` : a200;
       if (!titre) return null;
+      const serieSudoc = a200 && h200 && /^\d{1,3}$/.test(h200) ? formaterSerie(a200, +h200) : "";
       const auteurs = ["700", "701"].flatMap(t => {
         const df = Array.from(x2.getElementsByTagName("datafield")).filter(d => d.getAttribute("tag") === t);
         return df.map(d => {
@@ -1934,7 +1954,7 @@
         });
       }).filter(Boolean);
       const editeur = (champ("210", "c")[0] || champ("214", "c")[0] || "").replace(/[\s,]+$/, "");
-      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "SUDOC" };
+      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "SUDOC", serie: serieSudoc };
     }
     async function chercherInventaire(code) {
       const base = "https://inventaire.io";
@@ -2076,23 +2096,10 @@
       const zone = document.getElementById('resultats-titre');
       if (q.length < 2) { zone.textContent = "Saisissez d'abord un titre."; return; }
       zone.textContent = "Recherche en cours...";
-      const fonctions = [tGoogle, tOpenLibrary, tiTunes, tMusicBrainz, tTVmaze, tJikan, tTMDB, tOMDb, tRAWG, tLastfm];
-      const res = await Promise.allSettled(fonctions.map(f => f(q)));
-      resultatsTitre = res.filter(r => r.status === "fulfilled").flatMap(r => r.value).filter(r => r && r.titre);
+      resultatsTitre = await chercherTitreListe(q);
       zone.textContent = "";
       if (!resultatsTitre.length) { zone.textContent = "Aucun résultat."; return; }
-      resultatsTitre.forEach((r, idx) => {
-        const row = document.createElement("div");
-        row.style.cssText = "display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:10px;margin-top:6px;cursor:pointer;background:var(--surface);color:var(--text);";
-        if (r.img) { const im = document.createElement("img"); im.src = r.img; im.style.cssText = "width:40px;height:56px;object-fit:cover;border-radius:4px;"; im.onerror = () => im.remove(); row.appendChild(im); }
-        const t = document.createElement("div"); t.style.fontSize = "0.9em";
-        const b = document.createElement("strong"); b.textContent = r.titre; t.appendChild(b);
-        const sub = document.createElement("div"); sub.style.cssText = "color:var(--muted);font-size:0.85em;";
-        sub.textContent = [r.auteur, r.editeur, r.source].filter(Boolean).join(" · "); t.appendChild(sub);
-        row.appendChild(t);
-        row.onclick = () => choisirResultatTitre(idx);
-        zone.appendChild(row);
-      });
+      rendreResultats(zone, resultatsTitre, idx => choisirResultatTitre(idx));
     }
     function choisirResultatTitre(idx) {
       const r = resultatsTitre[idx]; if (!r) return;
@@ -2103,7 +2110,9 @@
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
       appliquerMiniature(r.img);
-      if (r.auteur || r.editeur) document.getElementById('plus-details').open = true;
+      const sr = serieDepuisResultat(r), champSerie = document.getElementById('serie');
+      if (sr && !champSerie.value.trim()) { champSerie.value = sr; serieAuto = sr; majIndiceSerie(); }
+      if (r.auteur || r.editeur || sr) document.getElementById('plus-details').open = true;
       document.getElementById('resultats-titre').textContent = "";
       const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
       setTypeAjout(typeAuto);
@@ -2131,10 +2140,13 @@
         document.getElementById('auteur').value = r.auteur || "";
         document.getElementById('editeur').value = r.editeur || "";
         appliquerMiniature(r.img);
-        if (r.auteur || r.editeur) document.getElementById('plus-details').open = true;
+        const champSerie = document.getElementById('serie');
+        if (serieAuto && champSerie.value === serieAuto) champSerie.value = '';
+        if (r.serie && !champSerie.value.trim()) { champSerie.value = r.serie; serieAuto = r.serie; majIndiceSerie(); } else serieAuto = '';
+        if (r.auteur || r.editeur || r.serie) document.getElementById('plus-details').open = true;
         const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
         setTypeAjout(typeAuto);
-        afficherMessage(typeAuto ? `Trouvé (${r.source}) — type : ${typeAuto}` : `Trouvé (${r.source}) — choisissez le type de support`, typeAuto ? "#d4edda" : "#fff3cd", typeAuto ? "#155724" : "#856404");
+        afficherMessage((typeAuto ? `Trouvé (${r.source}) — type : ${typeAuto}` : `Trouvé (${r.source}) — choisissez le type de support`) + (r.serie ? ` — série : ${r.serie}` : ''), typeAuto ? "#d4edda" : "#fff3cd", typeAuto ? "#155724" : "#856404");
         return;
       }
       if (erreurs === total) {
@@ -2177,8 +2189,8 @@
         ticket: photoAjout.ticket || ''
       };
 
-      if (!payload.isbn || !payload.titre) {
-        alert("Veuillez renseigner au minimum le code-barres et le Titre.");
+      if (!payload.titre) {
+        alert("Veuillez renseigner au minimum le Titre (le code-barres est facultatif).");
         return;
       }
       if (!payload.type) {
@@ -2187,6 +2199,7 @@
       }
 
       await assurerStock();
+      if (!payload.isbn.trim()) payload.isbn = codeInterne();   // article sans code-barres : identifiant interne
       if (afficherAlerteDoublon()) {
         document.getElementById('alerte-doublon').scrollIntoView({ behavior: 'smooth', block: 'center' });
         afficherMessage("⚠️ Cet article existe déjà : choisissez « Ajouter quand même » ou annulez.", "#fff3cd", "#856404");
@@ -2714,7 +2727,7 @@
       const t = TYPES.includes(bd.type) ? bd.type : '';
       const tc = TYPE_COULEURS[t] || 'var(--green)', ico = TYPE_ICONES[t] || initialesTitre(bd.titre);
       const prete = bd.statut === 'Prêté';
-      const imgUrl = bd.couverture || (bd.isbn ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-M.jpg?default=false` : '');
+      const imgUrl = bd.couverture || (bd.isbn && !estCodeInterne(bd.isbn) ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-M.jpg?default=false` : '');
       const bg = t ? `color-mix(in srgb, ${tc} 22%, var(--surface2))` : couleurTitre(bd.titre);
       const cover = imgUrl
         ? `<img class="bd-cover" src="${echapperHtml(imgUrl)}" alt="" data-ini="${echapperHtml(initialesTitre(bd.titre))}" data-ico="${ico}" data-col="${bg}" onerror="coverFallback(this)">`
@@ -2734,7 +2747,7 @@
         `<div class="detail-lignes">` +
         ligne('Zone', bd.zone ? `📍 ${echapperHtml(bd.zone)}` : '<span style="color:var(--muted)">Non rangé</span>') +
         (prete ? ligne('Prêté à', echapperHtml(bd.emprunteur || '?') + (bd.date ? ` · depuis le ${echapperHtml(formaterDate(bd.date))}` : '')) : '') +
-        ligne('Code-barres', echapperHtml(bd.isbn || '')) +
+        ligne('Code-barres', bd.isbn && !estCodeInterne(bd.isbn) ? echapperHtml(bd.isbn) : '<i>sans code-barres</i>') +
         comms.map((c, i) => ligne(comms.length > 1 ? `Commentaire ${i + 1}` : 'Commentaire', echapperHtml(c))).join('') +
         (lienSur(bd.ticket) ? ligne('Ticket', `<a href="${echapperHtml(lienSur(bd.ticket))}" target="_blank" rel="noopener">🧾 Voir le ticket</a> · <a href="#" onclick="photoExistante('ticket');return false;">remplacer</a>`) : '') +
         `</div>` +
@@ -2881,7 +2894,7 @@
           if (g !== dernierGroupe) { entete = `<div class="groupe-titre">${critereTri === 'auteur' ? '✍️' : '🏢'} ${g}</div>`; dernierGroupe = g; }
         }
         const estPrete = bd.statut === "Prêté";
-        const imgUrl = bd.couverture || (bd.isbn ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-M.jpg?default=false` : "");
+        const imgUrl = bd.couverture || (bd.isbn && !estCodeInterne(bd.isbn) ? `https://covers.openlibrary.org/b/isbn/${bd.isbn}-M.jpg?default=false` : "");
         const ini = initialesTitre(bd.titre), col = couleurTitre(bd.titre);
         const typeOk2 = TYPES.includes(bd.type) ? bd.type : '';
         const ico = TYPE_ICONES[typeOk2] || ini;
@@ -2947,7 +2960,7 @@
     // =========================================================================
     // v42 : doublons, rafale, À acheter, séries, photos / ticket, export PDF
     // =========================================================================
-    const normCode = c => (c || '').toString().replace(/[^0-9X]/gi, '').toUpperCase();
+    const normCode = c => { c = (c || '').toString().trim(); return /^SC[0-9A-Z]{6,}$/i.test(c) ? c.toUpperCase() : c.replace(/[^0-9X]/gi, '').toUpperCase(); };
     const normTxt = s => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const lienSur = u => /^https:\/\//i.test(u || '') ? u : '';
     let stockCharge = false;
@@ -2988,7 +3001,14 @@
       const sources = (estLivre ? [...livres, ...musique] : [...musique, ...livres]).concat([chercherEANSearch, chercherUPCitemdb]);
       let erreurs = 0;
       for (const chercher of sources) {
-        try { const r = await chercher(code); if (r && r.titre) return { r, erreurs, total: sources.length }; } catch (e) { erreurs++; }
+        try {
+          const r = await chercher(code);
+          if (r && r.titre) {
+            r.serie = serieDepuisResultat(r) || serieDepuisResultat({ titre: r.titreComplet });
+            if (!r.serie && estLivre) { try { r.serie = await completerSerie(code, r.source); } catch (e) {} }
+            return { r, erreurs, total: sources.length };
+          }
+        } catch (e) { erreurs++; }
       }
       return { r: null, erreurs, total: sources.length };
     }
@@ -3029,8 +3049,9 @@
       ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
       setTypeAjout('');
       photoAjout.perso = null; photoAjout.ticket = null; envieAchetee = null;
-      doublonForce = false;
+      doublonForce = false; serieAuto = '';
       document.getElementById('preview-container').classList.add('hidden');
+      majIndiceSerie();
       majPhotosAjout();
       afficherAlerteDoublon();
     }
@@ -3226,13 +3247,16 @@
     function renderEnvies() {
       document.getElementById('envies-compte').textContent = envies.length ? `Ma liste (${envies.length})` : 'Ma liste';
       const c = document.getElementById('envies-liste');
-      c.innerHTML = envies.length ? envies.map(e => {
+      const fq = normTxt((document.getElementById('envie-recherche') || {}).value || '');
+      const vues = fq ? envies.filter(e => normTxt([e.titre, e.auteur, e.type, e.note, e.isbn].join(' ')).includes(fq)) : envies;
+      if (fq) document.getElementById('envies-compte').textContent = `Ma liste (${vues.length}/${envies.length})`;
+      c.innerHTML = vues.length ? vues.map(e => {
         const t = TYPES.includes(e.type) ? e.type : '';
         return `<div class="envie-ligne"><div class="txt"><div class="t">${t ? TYPE_ICONES[t] + ' ' : ''}${echapperHtml(e.titre || e.isbn || '?')}</div>` +
           `<div class="s">${echapperHtml([e.auteur, e.note, e.isbn].filter(Boolean).join(' · '))}</div></div>` +
           `<button type="button" class="mini-btn vert" onclick="envieAchetee_('${e.id}')">✅ Acheté</button>` +
           `<button type="button" class="mini-btn" onclick="envieSupprimer('${e.id}')" aria-label="Retirer">🗑</button></div>`;
-      }).join('') : '<p class="info-note">Votre liste est vide. Scannez un article en magasin, ou ajoutez-le à la main.</p>';
+      }).join('') : fq ? '<p class="info-note">Aucun article ne correspond.</p>' : '<p class="info-note">Votre liste est vide. Scannez un article en magasin, ou ajoutez-le à la main.</p>';
     }
     function envieAchetee_(id) {
       const e = envies.find(x => x.id === id); if (!e) return;
@@ -3469,6 +3493,228 @@
       window.addEventListener('afterprint', () => { document.body.classList.remove('impression'); z.innerHTML = ''; }, { once: true });
       afficherMessage('Hors ligne : choisissez « Enregistrer au format PDF » dans la fenêtre d\'impression.', '#fff3cd', '#856404');
       setTimeout(() => window.print(), 300);
+    }
+
+    // =========================================================================
+    // v43 : code-barres facultatif, recherche par titre dans « À acheter »,
+    //       reconnaissance depuis une photo (code-barres puis lecture du texte)
+    // =========================================================================
+    function codeInterne() { return 'SC' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase(); }
+    const estCodeInterne = c => /^SC[0-9A-Z]{6,}$/i.test((c || '').toString().trim());
+
+    // Recherche par titre dans toutes les bases (liste de résultats)
+    async function chercherTitreListe(q) {
+      const fonctions = [tGoogle, tOpenLibrary, tiTunes, tMusicBrainz, tTVmaze, tJikan, tTMDB, tOMDb, tRAWG, tLastfm];
+      const res = await Promise.allSettled(fonctions.map(f => f(q)));
+      return res.filter(r => r.status === 'fulfilled').flatMap(r => r.value).filter(r => r && r.titre);
+    }
+    function rendreResultats(zone, liste, surChoix) {
+      zone.textContent = '';
+      liste.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:10px;margin-top:6px;cursor:pointer;background:var(--surface);color:var(--text);text-align:left;';
+        if (r.img) { const im = document.createElement('img'); im.src = r.img; im.style.cssText = 'width:40px;height:56px;object-fit:cover;border-radius:4px;'; im.onerror = () => im.remove(); row.appendChild(im); }
+        const t = document.createElement('div'); t.style.fontSize = '0.9em';
+        const b = document.createElement('strong'); b.textContent = r.titre; t.appendChild(b);
+        const sub = document.createElement('div'); sub.style.cssText = 'color:var(--muted);font-size:0.85em;';
+        sub.textContent = [r.auteur, r.editeur, r.source].filter(Boolean).join(' · '); t.appendChild(sub);
+        row.appendChild(t); row.onclick = () => surChoix(idx);
+        zone.appendChild(row);
+      });
+    }
+    async function envieRechercherTitre() {
+      const q = document.getElementById('envie-titre').value.trim();
+      const zone = document.getElementById('envie-resultats');
+      if (q.length < 2) { zone.textContent = "Saisissez d'abord un titre."; return; }
+      zone.innerHTML = '<span class="spinner"></span> Recherche en cours…';
+      const liste = await chercherTitreListe(q);
+      if (!liste.length) { zone.innerHTML = 'Aucun résultat. <button type="button" class="mini-btn" onclick="envieAjouterForm()">⭐ Ajouter « ' + echapperHtml(q) + ' » tel quel</button>'; return; }
+      resultatsEnvie = liste;
+      rendreResultats(zone, liste, idx => envieChoisirResultat(resultatsEnvie[idx]));
+    }
+    let resultatsEnvie = [];
+    function envieChoisirResultat(r) {
+      const type = r.type || TYPE_PAR_SOURCE[r.source] || '';
+      const deja = stockCache.filter(b => normTxt(b.titre) === normTxt(r.titre));
+      if (deja.length && !confirm(`Vous avez déjà « ${r.titre} » (${deja[0].zone ? 'zone ' + deja[0].zone : 'non rangé'}). L'ajouter quand même à la liste ?`)) return;
+      if (envieAjouter({ isbn: r.code || '', titre: r.titre, auteur: r.auteur || '', type, note: r.editeur || '' })) {
+        document.getElementById('envie-resultats').textContent = ''; document.getElementById('envie-titre').value = '';
+        afficherMessage('⭐ Ajouté à la liste : ' + r.titre, '#d4edda', '#155724');
+      }
+    }
+    function filtrerEnvies() { renderEnvies(); }
+
+    // ---------- Indication « série / tome » sous le champ Série ----------
+    function majIndiceSerie() {
+      const v = document.getElementById('serie').value, a = analyserSerie(v), h = document.getElementById('serie-hint');
+      if (!v.trim()) h.textContent = '';
+      else if (!a || !a.cle) h.textContent = '↳ Ajoutez aussi le nom de la série (ex. « Tome 4 - Astérix »).';
+      else h.textContent = a.num != null ? `↳ Série « ${a.nom} », tome ${a.num}` : `↳ Série « ${a.nom} » (sans numéro de tome)`;
+    }
+
+    // ---------- Reconnaissance depuis une photo ----------
+    const reco = { ctx: '', photo: null, liste: [], texte: '', meilleure: '' };
+    function demanderFichier(cb) {
+      const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.style.display = 'none';
+      document.body.appendChild(i);
+      i.onchange = () => { const f = i.files && i.files[0]; i.remove(); if (f) cb(f); };
+      i.click();
+    }
+    function ean13Valide(c) {
+      if (!/^\d{13}$/.test(c)) return false;
+      let s = 0; for (let k = 0; k < 12; k++) s += (+c[k]) * (k % 2 ? 3 : 1);
+      return (10 - s % 10) % 10 === +c[12];
+    }
+    function upcValide(c) {
+      if (!/^\d{12}$/.test(c)) return false;
+      let s = 0; for (let k = 0; k < 11; k++) s += (+c[k]) * (k % 2 ? 1 : 3);
+      return (10 - s % 10) % 10 === +c[11];
+    }
+    function codeDansTexte(texte) {
+      const t = (texte || '').replace(/(\d)[\s\-]+(?=\d)/g, '$1');
+      const m = t.match(/\d{12,13}/g) || [];
+      return m.find(c => ean13Valide(c) || upcValide(c)) || '';
+    }
+    function nettoyerLigne(s) {
+      return (s || '').replace(/[^A-Za-zÀ-ÿŒœ0-9'’:!?&.,\- ]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    }
+    // Choisit les lignes qui ressemblent à un titre : texte propre, grandes lettres
+    function lignesTitre(lines) {
+      const propres = (lines || []).map(l => ({ t: nettoyerLigne(l.text), h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0, y: l.bbox ? l.bbox.y0 : 0, c: l.confidence == null ? 100 : l.confidence }))
+        .filter(l => l.t.length >= 3 && l.c >= 45 && (l.t.match(/[A-Za-zÀ-ÿ]/g) || []).length / l.t.length > 0.6 && /[A-Za-zÀ-ÿ]{3}/.test(l.t));
+      const grandes = propres.slice().sort((a, b) => b.h - a.h).slice(0, 3);
+      return { propres, grandes };
+    }
+    function ouvrirReco(ctx) {
+      reco.ctx = ctx;
+      demanderFichier(async f => {
+        document.getElementById('reco-modal').classList.remove('hidden');
+        majReco('⏳ Préparation de la photo…', '');
+        try { await analyserPhoto(f); }
+        catch (e) { majReco('❌ ' + echapperHtml(e.message || 'Lecture impossible'), pied()); }
+      });
+    }
+    function fermerReco() { document.getElementById('reco-modal').classList.add('hidden'); }
+    function majReco(etat, corps) {
+      document.getElementById('reco-box').innerHTML = `<h3 style="margin:0 0 6px;color:var(--text);">📸 Reconnaissance de la photo</h3><div id="reco-etat" style="margin:6px 0;color:var(--text);">${etat}</div>${corps || ''}`;
+    }
+    const pied = () => `<div class="bd-modal-btns"><button style="background:#2980b9;" onclick="fermerReco();ouvrirReco('${reco.ctx}')">📸 Autre photo</button><button style="background:#7f8c8d;" onclick="fermerReco()">Fermer</button></div>`;
+    function appliquerCode(code) {
+      fermerReco();
+      if (reco.ctx === 'envies') { document.getElementById('envie-code').value = code; envieScan(code); }
+      else { switchTab('ajout'); document.getElementById('isbn').value = code; rechercherBD(code); }
+      afficherMessage('📷 Code-barres lu : ' + code, '#d4edda', '#155724');
+    }
+    async function analyserPhoto(fichier) {
+      const dataUrl = await reduirePhoto(fichier, 1600, 0.85);
+      reco.photo = dataUrl;
+      // 1) un code-barres lisible sur la photo ?
+      majReco('🔍 Recherche d\'un code-barres sur la photo…', '');
+      let code = '';
+      if (typeof Html5Qrcode !== 'undefined') {
+        const blob = await (await fetch(dataUrl)).blob();
+        for (const f of [new File([blob], 'photo.jpg', { type: 'image/jpeg' }), fichier]) {
+          try {
+            const h = new Html5Qrcode('scan-tmp');
+            const txt = await h.scanFile(f, false);
+            try { h.clear(); } catch (e) {}
+            const c = normCode(txt);
+            if (c.length >= 8) { code = c; break; }
+          } catch (e) { /* pas de code lisible */ }
+        }
+      }
+      if (code) { appliquerCode(code); return; }
+      // 2) lecture du texte (OCR) : première utilisation = téléchargement de la langue
+      majReco('🔤 Lecture du texte… <span id="reco-pct"></span><br><small style="color:var(--muted)">La première fois, un module de lecture (~20 Mo) est téléchargé : patientez.</small>', '');
+      if (typeof Tesseract === 'undefined') await chargerScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+      const worker = await Tesseract.createWorker('fra+eng', 1, { logger: m => { const el = document.getElementById('reco-pct'); if (el && m.progress != null) el.textContent = Math.round(m.progress * 100) + ' % (' + (m.status || '') + ')'; } });
+      let data;
+      try { data = (await worker.recognize(dataUrl)).data; } finally { try { await worker.terminate(); } catch (e) {} }
+      reco.texte = data.text || '';
+      const cTexte = codeDansTexte(reco.texte);
+      if (cTexte) { appliquerCode(cTexte); return; }
+      const { propres, grandes } = lignesTitre(data.lines);
+      if (!grandes.length) { majReco('Aucun texte exploitable sur la photo.', '<p class="info-note">Essayez de cadrer la couverture de face, bien éclairée, ou saisissez le titre.</p>' + pied()); return; }
+      const parY = grandes.slice().sort((a, b) => a.y - b.y);
+      const requetes = [...new Set([grandes[0].t, parY.slice(0, 2).map(l => l.t).join(' '), parY.map(l => l.t).join(' ')])].filter(q => q.length >= 3).slice(0, 2);
+      reco.meilleure = grandes[0].t;
+      majReco(`🔎 Texte lu : « ${echapperHtml(requetes[requetes.length - 1])} ». Recherche dans les bases…`, '');
+      const lots = await Promise.all(requetes.map(q => chercherTitreListe(q).catch(() => [])));
+      const vus = new Set(); reco.liste = [];
+      lots.flat().forEach(r => { const k = normTxt(r.titre) + '|' + normTxt(r.auteur); if (!vus.has(k)) { vus.add(k); reco.liste.push(r); } });
+      reco.liste = reco.liste.slice(0, 10);
+      afficherChoixReco(requetes);
+    }
+    function afficherChoixReco(requetes) {
+      const ajout = reco.ctx !== 'envies';
+      majReco(reco.liste.length ? 'Choisissez l\'article qui correspond :' : 'Aucune fiche trouvée pour ce texte.',
+        '<div id="reco-liste"></div>' +
+        (ajout ? '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.9em;"><input type="checkbox" id="reco-garder" style="width:auto;margin:0;"> Garder cette photo comme « Ma photo »</label>' : '') +
+        `<div class="bd-modal-btns"><button style="background:#16a085;" onclick="recoTexteSeul()">✍️ Utiliser « ${echapperHtml(reco.meilleure.slice(0, 28))} » comme titre</button></div>` + pied());
+      rendreResultats(document.getElementById('reco-liste'), reco.liste, idx => recoChoisir(idx));
+    }
+    async function recoChoisir(idx) {
+      const r = reco.liste[idx]; if (!r) return;
+      const garder = !!(document.getElementById('reco-garder') || {}).checked, photo = reco.photo;
+      fermerReco();
+      if (reco.ctx === 'envies') { envieChoisirResultat(r); return; }
+      switchTab('ajout');
+      resultatsTitre = reco.liste; choisirResultatTitre(idx);
+      if (garder) { photoAjout.perso = photo; majPhotosAjout(); }
+      verifierDoublon();
+    }
+    function recoTexteSeul() {
+      const t = reco.meilleure, photo = reco.photo, garder = !!(document.getElementById('reco-garder') || {}).checked;
+      fermerReco();
+      if (reco.ctx === 'envies') { document.getElementById('envie-titre').value = t; document.getElementById('envie-details').open = true; }
+      else { switchTab('ajout'); document.getElementById('titre').value = t; if (garder) { photoAjout.perso = photo; majPhotosAjout(); } verifierDoublon(); }
+    }
+
+    // =========================================================================
+    // v44 : détection automatique de la série et du tome à partir des bases
+    // =========================================================================
+    // Cherche « Nom + numéro de tome » dans un titre : « Blacksad, Tome 1 : … », « Blacksad. 1, … », « Astérix (T4) »
+    function deduireSerie(titre) {
+      const t = (titre || '').replace(/\s+/g, ' ').trim(); let m;
+      const fin = s => (s || '').replace(/^[\s,:;.\-–—]+|[\s,:;.\-–—]+$/g, '');
+      if ((m = t.match(/^(.{2,}?)\s*[,:;\-–—.]\s*(?:tome|t|vol|volume|n°|numéro|#)\s*\.?\s*0*(\d{1,3})\b\s*(.*)$/i))) return { nom: fin(m[1]), num: +m[2], reste: fin(m[3]) };
+      if ((m = t.match(/^(.{2,}?)\.\s+0*(\d{1,3})\s*[,.:]\s*(.+)$/))) return { nom: fin(m[1]), num: +m[2], reste: fin(m[3]) };
+      if ((m = t.match(/^(.{2,}?)\s*\(\s*(?:tome|t|vol)?\s*\.?\s*0*(\d{1,3})\s*\)\s*(.*)$/i))) return { nom: fin(m[1]), num: +m[2], reste: fin(m[3]) };
+      if ((m = t.match(/^(.{2,}?)\s+(?:tome|t|vol|volume)\s*\.?\s*0*(\d{1,3})\b\s*(.*)$/i))) return { nom: fin(m[1]), num: +m[2], reste: fin(m[3]) };
+      return null;
+    }
+    // « Blacksad -- 1 », « Blacksad (1) », « Blacksad ; 1 », « Blacksad, tome 1 » (champ « série » d'une base)
+    function lireSerieTexte(s) {
+      s = (s || '').toString().replace(/\s+/g, ' ').trim(); if (!s) return null;
+      const m = s.match(/^(.+?)\s*(?:--|;|,|\(|#|\bt\.?|\btome|\bvol\.?)\s*0*(\d{1,3})\s*\)?\.?$/i);
+      return m ? { nom: m[1].replace(/[\s,;.\-–—(]+$/, ''), num: +m[2] } : { nom: s.replace(/[\s,;.\-–—(]+$/, ''), num: null };
+    }
+    // Reprend l'écriture d'une série déjà présente dans le stock (Asterix / Astérix)
+    function harmoniserSerie(nom) {
+      try { const g = construireSeries().find(x => x.cle === normTxt(nom)); if (g) return g.nom; } catch (e) {}
+      return nom;
+    }
+    function formaterSerie(nom, num) { nom = harmoniserSerie(nom); return num != null ? `Tome ${num} - ${nom}` : nom; }
+    function serieDepuisResultat(r) {
+      if (!r) return '';
+      if (r.serie) return r.serie;
+      const d = deduireSerie(r.titre);
+      return d && d.nom.length >= 2 ? formaterSerie(d.nom, d.num) : '';
+    }
+    // Si la base trouvée ne donne pas de série, on interroge SUDOC, BnF et Open Library (livres seulement)
+    async function completerSerie(code, sourceDeja) {
+      const fs = [[chercherSUDOC, 'SUDOC'], [chercherBnF, 'BnF'], [chercherOpenLibrary, 'Open Library']].filter(x => x[1] !== sourceDeja);
+      const res = await Promise.allSettled(fs.map(x => x[0](code)));
+      for (const r of res) if (r.status === 'fulfilled' && r.value) { const s = serieDepuisResultat(r.value); if (s) return s; }
+      return '';
+    }
+    let serieAuto = '';
+    function majListeSeries() {
+      let dl = document.getElementById('series-connues');
+      if (!dl) { dl = document.createElement('datalist'); dl.id = 'series-connues'; document.body.appendChild(dl); }
+      try {
+        dl.innerHTML = construireSeries().map(g => { const mx = Math.max(0, ...g.nums); return `<option value="${echapperHtml(g.nums.size ? `Tome ${mx + 1} - ${g.nom}` : g.nom)}"></option>`; }).join('');
+      } catch (e) {}
     }
 
     function switchTab(tab) {
