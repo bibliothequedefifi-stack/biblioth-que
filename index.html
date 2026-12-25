@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v46</title>
+  <title>Gestion Stock BD & Bibliothèque — v47</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -537,6 +537,19 @@
     #code-modal { z-index: 2500; align-items: center; }
     #code-modal .bd-modal-box { border-radius: 16px; max-width: 360px; }
     #code-msg { min-height: 1.2em; font-size: 0.85em; margin-top: 8px; color: #c0392b; }
+
+    /* v47 : onglet Ajouter allégé */
+    .ajout-entree { text-align: center; padding: 6px 0 2px; }
+    .ajout-entree p { margin: 4px 0 10px; color: var(--muted); font-size: 0.92em; }
+    .ajout-entree-btns { display: flex; gap: 10px; }
+    .ajout-entree-btns button { flex: 1; margin: 0; padding: 16px 8px; border-radius: 16px; border: 2px solid var(--border); background: var(--surface2); color: var(--text); font-size: 1.05em; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .ajout-entree-btns button small { font-weight: 400; font-size: 0.7em; color: var(--muted); }
+    #type-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+    #type-chips::-webkit-scrollbar { display: none; }
+    #type-chips .type-chip { flex: 0 0 auto; white-space: nowrap; }
+    .barre-ajout { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 30; padding: 8px 0 4px; margin-top: 8px; background: linear-gradient(to bottom, transparent, var(--surface) 28%); }
+    .barre-ajout .action-btn { margin: 0; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+    #plus-details2 { margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -587,6 +600,14 @@
   <!-- ONGLET 1 : AJOUT AU STOCK -->
   <div id="form-ajout" class="card">
     <div class="mode-switch"><button type="button" class="on" onclick="switchTab('ajout')">➕ Un article</button><button type="button" onclick="switchTab('rafale')">⚡ Rangement en rafale</button></div>
+    <div id="ajout-entree" class="ajout-entree">
+      <p>📷 Scannez le code-barres dans le cadre ci-dessus, ou :</p>
+      <div class="ajout-entree-btns">
+        <button type="button" onclick="ouvrirReco('ajout')">📸 Photo<small>couverture ou code</small></button>
+        <button type="button" onclick="ouvrirFormAjout()">⌨️ À la main<small>code, titre…</small></button>
+      </div>
+    </div>
+    <div id="ajout-corps" class="hidden">
     <label>Code-barres (ISBN / EAN) — facultatif</label>
     <input type="text" id="isbn" placeholder="Scannez, tapez… ou laissez vide" onchange="rechercherBD(this.value)">
     <button type="button" class="btn-secondaire" onclick="ouvrirReco('ajout')">📸 Reconnaître depuis une photo</button>
@@ -613,13 +634,8 @@
       <option value="">-- Choisir une zone (ou cliquer sur Ma Bibliothèque) --</option>
     </select>
 
-    <div class="photo-row">
-      <button type="button" class="photo-btn" id="btn-photo-perso" onclick="choisirPhotoAjout('perso')">📷 Ma photo</button>
-      <button type="button" class="photo-btn" id="btn-photo-ticket" onclick="choisirPhotoAjout('ticket')">🧾 Ticket de caisse</button>
-    </div>
-
     <details id="plus-details" class="plus-details">
-      <summary>➕ Plus de détails (auteur, éditeur, série, commentaires)</summary>
+      <summary id="plus-resume">📚 Détails : auteur, éditeur, série</summary>
 
       <label id="lbl-auteur">Auteur(s) / Artiste</label>
       <input type="text" id="auteur" placeholder="Scénariste / Dessinateur">
@@ -630,6 +646,15 @@
       <label id="lbl-serie">N° de Série / Tome (Saisie manuelle)</label>
       <input type="text" id="serie" placeholder="Ex: Tome 4 - Astérix" list="series-connues" onfocus="majListeSeries()" oninput="majIndiceSerie()">
       <div id="serie-hint" class="info-note" style="margin:2px 0 0;"></div>
+    </details>
+
+    <details id="plus-details2" class="plus-details">
+      <summary id="plus-resume2">➕ Plus : commentaires, photo, ticket</summary>
+      <div class="photo-row">
+      <button type="button" class="photo-btn" id="btn-photo-perso" onclick="choisirPhotoAjout('perso')">📷 Ma photo</button>
+      <button type="button" class="photo-btn" id="btn-photo-ticket" onclick="choisirPhotoAjout('ticket')">🧾 Ticket de caisse</button>
+    </div>
+
 
       <label>Commentaire (Optionnel)</label>
       <input type="text" id="commentaire-ajout" placeholder="Ex: Édition originale, dédicacé, état...">
@@ -641,7 +666,8 @@
       <input type="text" id="commentaire3-ajout">
     </details>
 
-    <button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button>
+    <div class="barre-ajout"><button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button></div>
+    </div>
   </div>
 
   <!-- ONGLET 2 : PRÊTS (SORTIE / ENTRÉE) -->
@@ -1703,11 +1729,42 @@
     }
 
 
+
+    // =========================================================================
+    // Onglet Ajouter v47 : on commence par un choix (scanner / photo / à la main), le formulaire s'ouvre dès qu'il y a un code ou un titre
+    // =========================================================================
+    let ajoutManuel = false;
+    function ouvrirFormAjout() { ajoutManuel = true; majCorpsAjout(); setTimeout(() => { try { document.getElementById('isbn').focus(); } catch (e) {} }, 60); }
+    function majCorpsAjout() {
+      const v = id => (document.getElementById(id) || {}).value || '';
+      const ouvert = ajoutManuel || !!v('isbn').trim() || !!v('titre').trim() || !!v('auteur').trim();
+      const corps = document.getElementById('ajout-corps'), entree = document.getElementById('ajout-entree');
+      if (!corps) return;
+      const etaitCache = corps.classList.contains('hidden');
+      corps.classList.toggle('hidden', !ouvert); entree.classList.toggle('hidden', ouvert);
+      if (ouvert && etaitCache && !v('type-ajout')) {                       // dernier type utilisé présélectionné
+        let t = ''; try { t = localStorage.getItem('bd_dernier_type') || ''; } catch (e) {}
+        if (TYPES.includes(t)) setTypeAjout(t);
+      }
+      // résumés des blocs repliables
+      const det = [v('auteur'), v('editeur'), v('serie')].map(x => x.trim()).filter(Boolean);
+      document.getElementById('plus-resume').textContent = det.length ? '📚 ' + det.join(' · ') : '📚 Détails : auteur, éditeur, série';
+      const plus = [v('commentaire-ajout') || v('commentaire2-ajout') || v('commentaire3-ajout') ? '💬 commentaire' : '', photoAjout.perso ? '📷 photo' : '', photoAjout.ticket ? '🧾 ticket' : ''].filter(Boolean);
+      document.getElementById('plus-resume2').textContent = plus.length ? '➕ ' + plus.join(' · ') : '➕ Plus : commentaires, photo, ticket';
+      const z = v('zone-ajout'), btn = document.getElementById('btn-ajouter');
+      if (btn && !btn.disabled) btn.textContent = z ? 'Enregistrer → zone ' + z : 'Enregistrer dans le stock';
+      const t = v('type-ajout'); if (t) { try { localStorage.setItem('bd_dernier_type', t); } catch (e) {} }
+      const actif = document.querySelector('#type-chips .type-chip.active');
+      if (actif && !corps.classList.contains('hidden') && !actif.dataset.vu) { actif.dataset.vu = 1; try { actif.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
+    }
+    document.getElementById('type-ajout').addEventListener('change', () => { const t = document.getElementById('type-ajout').value; if (t) { try { localStorage.setItem('bd_dernier_type', t); } catch (e) {} } });
+    setInterval(() => { if (!document.getElementById('form-ajout').classList.contains('hidden')) majCorpsAjout(); }, 500);
+
     // =========================================================================
     // CODE D'ACCÈS : sans code valide, lecture seule (le script Google refuse aussi les écritures)
     // =========================================================================
     const ECRITURES = ['ajouter', 'commentaire', 'photo', 'modifier', 'supprimer', 'mouvement', 'envie_ajouter', 'envie_supprimer', 'serie_total'];
-    const ACCES = { code: '', nom: '', ouvert: false, verifie: false };
+    const ACCES = { code: '', nom: '', ouvert: false, verifie: false, admin: false };
     function lireCodeStocke() {
       let c = '';
       try { c = localStorage.getItem('bd_code') || ''; } catch (e) {}
@@ -1723,7 +1780,7 @@
     function peutEcrire() { return ACCES.ouvert || !!ACCES.nom || !ACCES.verifie && !!ACCES.code; }
     function majBadgeAcces() {
       const b = document.getElementById('badge-acces'); if (!b) return;
-      if (ACCES.nom) { b.textContent = '👤 ' + ACCES.nom; b.className = ''; }
+      if (ACCES.nom) { b.textContent = '👤 ' + ACCES.nom + (ACCES.admin ? ' ★' : ''); b.className = ''; }
       else if (ACCES.ouvert) { b.textContent = '🔓'; b.className = ''; b.title = "Aucun code défini dans le Sheet : accès libre"; }
       else { b.textContent = '🔒 Lecture seule'; b.className = 'lecture'; }
       const o = document.getElementById('btn-code-oubli'); if (o) o.classList.toggle('hidden', !ACCES.code);
@@ -1744,7 +1801,7 @@
       const msg = document.getElementById('code-msg'); msg.style.color = '#856404'; msg.textContent = 'Vérification…';
       const r = await appelVerif(c);
       if (r && r.status === 'succes' && r.nom) {
-        ACCES.code = c; ACCES.nom = r.nom; ACCES.ouvert = !!r.ouvert; ACCES.verifie = true;
+        ACCES.code = c; ACCES.nom = r.nom; ACCES.ouvert = !!r.ouvert; ACCES.admin = r.admin !== false; ACCES.verifie = true;
         ecrireCodeStocke(c); majBadgeAcces(); fermerCode();
         afficherMessage('✅ Connecté : ' + r.nom, '#d4edda', '#155724');
       } else {
@@ -1769,7 +1826,7 @@
       ACCES.code = ACCES.code || lireCodeStocke();
       const r = await appelVerif(ACCES.code);
       if (!r) { ACCES.verifie = false; majBadgeAcces(); return; }          // pas de réseau : on garde ce qu'on a, le script tranchera
-      if (r.status === 'succes') { ACCES.nom = r.ouvert ? '' : (r.nom || ''); ACCES.ouvert = !!r.ouvert; ACCES.verifie = true; if (ACCES.code && ACCES.nom) ecrireCodeStocke(ACCES.code); }
+      if (r.status === 'succes') { ACCES.admin = r.admin !== false; ACCES.nom = r.ouvert ? '' : (r.nom || ''); ACCES.ouvert = !!r.ouvert; ACCES.verifie = true; if (ACCES.code && ACCES.nom) ecrireCodeStocke(ACCES.code); }
       else if (r.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; if (ACCES.code) { ACCES.code = ''; ecrireCodeStocke(''); } }
       else { ACCES.ouvert = true; ACCES.verifie = true; }                   // ancien script sans contrôle : accès libre
       majBadgeAcces();
@@ -1791,7 +1848,7 @@
         const s = document.createElement('script');
         const fin = () => { clearTimeout(timer); delete window[cb]; s.remove(); };
         const timer = setTimeout(() => { fin(); reject(new Error('timeout')); }, 20000);
-        window[cb] = (res) => { fin(); if (res && res.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; majBadgeAcces(); refuserEcriture(); } resolve(res); };
+        window[cb] = (res) => { fin(); if (res && res.status === 'refuse' && res.raison === 'admin') { afficherMessage("🔒 Réservé à l'administrateur.", '#fff3cd', '#856404'); } else if (res && res.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; majBadgeAcces(); refuserEcriture(); } resolve(res); };
         s.onerror = () => { fin(); reject(new Error('réseau')); };
         s.src = SCRIPT_URL + '?callback=' + cb + '&payload=' + encodeURIComponent(JSON.stringify(payload)) + '&t=' + Date.now();
         document.body.appendChild(s);
@@ -1800,7 +1857,7 @@
 
     function verifierReponse(res) {
       if (res && res.status === 'succes') return null;
-      if (res && res.status === 'refuse') return "Accès refusé : code manquant ou invalide.";
+      if (res && res.status === 'refuse') return res.raison === 'admin' ? "Réservé à l'administrateur." : "Accès refusé : code manquant ou invalide.";
       if (res && res.status === 'introuvable') return "BD introuvable dans le Sheet (ISBN ou zone différents). Rechargez le stock puis réessayez.";
       if (res && res.status === 'erreur') return "Erreur du script : " + (res.message || '');
       return "Le script Google n'a pas reconnu la demande : la nouvelle version n'est pas déployée (ou l'URL du script est une autre).";
@@ -1848,6 +1905,7 @@
     async function supprimerBD() {
       const bd = bdEnEdition;
       if (!bd) return;
+      if (ACCES.verifie && !ACCES.ouvert && !ACCES.admin) { afficherMessage("🔒 La suppression est réservée à l'administrateur.", '#fff3cd', '#856404'); return; }
       if (!confirm(`Supprimer définitivement « ${bd.titre || 'cet article'} » du stock ?`)) return;
       const zone = bd.zone || '';
       const btn = document.getElementById('btn-edit-del');
@@ -2329,8 +2387,8 @@
       }
       document.getElementById('preview-container').classList.add('hidden');
       setTypeAjout("");
-      document.getElementById('plus-details').open = false;
-      document.getElementById('btn-ajouter').textContent = '➕ Ajouter un autre article';
+      document.getElementById('plus-details').open = false; document.getElementById('plus-details2').open = false;
+      majCorpsAjout();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (aRetirer.length) afficherMessage('✅ Article ajouté — retiré de votre liste À acheter', '#d4edda', '#155724');
     }
@@ -3093,7 +3151,8 @@
       try {
         const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         const rep = await r.json();
-        if (rep && rep.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; majBadgeAcces(); refuserEcriture(); }
+        if (rep && rep.status === 'refuse' && rep.raison === 'admin') afficherMessage("🔒 Réservé à l'administrateur.", '#fff3cd', '#856404');
+        else if (rep && rep.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; majBadgeAcces(); refuserEcriture(); }
         return rep;
       } catch (e) { return { status: 'inconnu' }; }
     }
@@ -3153,6 +3212,7 @@
     function voirDoublon() { const l = trouverDoublonsAjout(); if (l.length) ouvrirDetail(l[0].b.isbn, l[0].b.zone); }
     async function verifierDoublon() { await assurerStock(); afficherAlerteDoublon(); }
     function viderFormulaireAjout() {
+      ajoutManuel = false;
       ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
       setTypeAjout('');
       photoAjout.perso = null; photoAjout.ticket = null; envieAchetee = null;
@@ -3857,6 +3917,7 @@
 
     function switchTab(tab) {
       ongletActif = tab;
+      setTimeout(majCorpsAjout, 0);
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById('tab-' + (tab === 'rafale' ? 'ajout' : tab)).classList.add('active');
       
