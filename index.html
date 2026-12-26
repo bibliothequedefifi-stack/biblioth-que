@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v52</title>
+  <title>Gestion Stock BD & Bibliothèque — v53</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -98,7 +98,8 @@
     .biblio-svg .mod-overlay:hover, .biblio-svg .mod-overlay:active { fill: rgba(41,128,185,0.28); }
     .biblio-svg .mod-letter { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 190px; font-weight: 800; fill: rgba(44,62,80,0.55); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
     .biblio-svg .mod-count { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 42px; font-weight: 700; fill: #1b4f72; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-    #biblio-svg.full { min-width: 1150px; }
+    #biblio-svg.full { min-width: 0; }   /* v53 : le plan tient dans la largeur de l'écran, on zoome en touchant une case */
+    #biblio-svg.full .cell-text { font-size: 34px; } #biblio-svg.full .cell-text-sm { font-size: 28px; } #biblio-svg.full .module-title { font-size: 64px; }
     #biblio-svg #mod-overlays { display: none; }
     #biblio-svg.overview #mod-overlays { display: inline; }
     #biblio-svg.overview .cell { pointer-events: none; }
@@ -1508,7 +1509,7 @@
       document.getElementById('biblio-hint').textContent = vueBiblio === 'all'
         ? 'Touchez une colonne pour l\'ouvrir, ou pincez à deux doigts pour zoomer et toucher une case.'
         : vueBiblio === 'full'
-        ? 'Plan complet des 5 colonnes — faites glisser sur le côté pour parcourir, touchez une case.'
+        ? 'Plan complet des 5 colonnes — touchez une case pour agrandir sa colonne.'
         : `Colonne ${vueBiblio} — touchez une case. Utilisez les boutons A à E pour changer de colonne.`;
     }
 
@@ -1654,7 +1655,7 @@
 
     function cliquerZoneBiblio(zoneId, depuisStock = false, enEnsemble = false) {
       zoneSelectionnee = zoneId;
-      if (!enEnsemble && vueBiblio !== 'full' && vueBiblio !== zoneId.charAt(0).toUpperCase() && MODULES.includes(zoneId.charAt(0).toUpperCase())) ouvrirModule(zoneId.charAt(0).toUpperCase());
+      if (!enEnsemble && MODULES.includes(zoneId.charAt(0).toUpperCase()) && (vueBiblio === 'full' ? !depuisStock : vueBiblio !== zoneId.charAt(0).toUpperCase())) ouvrirModule(zoneId.charAt(0).toUpperCase());   // dans le plan complet, toucher une case zoome sur sa colonne
       document.querySelectorAll('#biblio-svg .cell').forEach(r => r.classList.remove('selected'));
       const rect = document.getElementById('rect-zone-' + zoneId);
       if (rect) rect.classList.add('selected');
@@ -4028,7 +4029,7 @@
       if ((tab === 'stock' || tab === 'biblio') && stockCache.length === 0) {
         chargerStock(() => {
           if (tab === 'biblio') majBadgesModules();
-          if (tab === 'biblio' && zoneSelectionnee) cliquerZoneBiblio(zoneSelectionnee, vueBiblio === 'all', vueBiblio === 'all');
+          if (tab === 'biblio' && zoneSelectionnee) cliquerZoneBiblio(zoneSelectionnee, vueBiblio === 'all' || vueBiblio === 'full', vueBiblio === 'all');
         });
       }
     }
