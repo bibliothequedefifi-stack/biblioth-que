@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v50</title>
+  <title>Gestion Stock BD & Bibliothèque — v52</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -579,6 +579,8 @@
     /* 7 : zone localisée sur le plan */
     @keyframes zonePouls { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
     .pz-on .photo-cell.selected { animation: celluleSignal .8s ease-in-out 12; }
+    .pz-on .photo-cell.selected.blinking { animation: celluleSignal .8s ease-in-out 20; }
+    .pz-on .photo-cell.blinking::before { border-width: 3px; }
     @keyframes celluleSignal { 0%, 100% { background-color: rgba(255, 235, 59, .55); box-shadow: inset 0 0 0 3px #ff6f00; } 50% { background-color: rgba(255, 23, 68, .6); box-shadow: inset 0 0 0 4px #111; } }
     /* 8 : alerte doublon */
     #alerte-doublon.secoue { animation: secousse .45s ease-in-out; }
@@ -2007,6 +2009,7 @@
       const cleanZone = zoneId.trim().toUpperCase();
       switchTab('biblio');
 
+
       // Déclencher le clignotement sur la zone
       arreterClignotement();
       const rect = document.getElementById('rect-zone-' + cleanZone);
@@ -2023,7 +2026,17 @@
       }
     }
 
+    function zoomerSurCase(el) {
+      const vp = document.getElementById('biblio-photo'), inner = document.getElementById('photo-inner');
+      const iw = vp.clientWidth, cw = el.offsetWidth || 8;
+      PZ.s = Math.min(PZ.max, Math.max(2.2, Math.min(5, iw * 0.3 / cw)));
+      majZoomPhoto();
+      const cx = el.offsetLeft + el.offsetWidth / 2, cy = el.offsetTop + el.offsetHeight / 2;
+      PZ.x = iw / 2 - PZ.s * cx; PZ.y = vp.clientHeight / 2 - PZ.s * cy;
+      majZoomPhoto();
+    }
     function arreterClignotement() {
+      document.querySelectorAll('#biblio-photo .photo-cell').forEach(r => r.classList.remove('blinking'));
       document.querySelectorAll('#biblio-svg .cell').forEach(r => r.classList.remove('blinking'));
       document.getElementById('biblio-highlight-banner').classList.add('hidden');
     }
@@ -4015,7 +4028,7 @@
       if ((tab === 'stock' || tab === 'biblio') && stockCache.length === 0) {
         chargerStock(() => {
           if (tab === 'biblio') majBadgesModules();
-          if (tab === 'biblio' && zoneSelectionnee) cliquerZoneBiblio(zoneSelectionnee);
+          if (tab === 'biblio' && zoneSelectionnee) cliquerZoneBiblio(zoneSelectionnee, vueBiblio === 'all', vueBiblio === 'all');
         });
       }
     }
