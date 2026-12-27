@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v54</title>
+  <title>Gestion Stock BD & Bibliothèque — v55</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -629,6 +629,21 @@
     .ser-sans { font-size: 0.75em; color: var(--muted); margin-top: 3px; }
     #view-series .ser-corps { padding: 2px 12px 12px; }
     #view-series .ser-bloc[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+
+    #ticket-modal, #envie-modal, #code-modal { z-index: 3000; }
+    body.ro .ecriture { display: none !important; }
+    body.ro .ser-case.manque { pointer-events: none; }
+    .ticket-bloc { margin: 10px 0; padding: 10px 12px; border: 2px solid #16a085; border-radius: 12px; background: color-mix(in srgb, #16a085 10%, var(--surface2)); }
+    .ticket-bloc .tb { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 6px; }
+    .ticket-bloc button { background: #16a085; padding: 8px 12px; margin: 0; width: auto; }
+    .ticket-bloc button.tk-voir { font-size: 1.05em; flex: 1; }
+    .ticket-zone { max-height: 65vh; overflow: auto; border: 1px solid var(--border, #ddd); border-radius: 8px; background: #fff; text-align: center; }
+    .ticket-zone img { width: 100%; display: block; cursor: zoom-in; }
+    .ticket-zone img.zoom { width: 220%; max-width: none; cursor: zoom-out; }
+    .lien-btn { display: inline-block; padding: 10px 14px; background: #16a085; color: #fff; border-radius: 8px; text-decoration: none; font-weight: 700; }
+    .envie-ligne .txt { cursor: pointer; }
+    .ser-case.manque.enlist { background: #fff1de; border-width: 2px; font-weight: 800; }
+    .ser-case.manque.enlist::after { content: '🛒'; font-size: .6em; margin-left: 2px; }
 </style>
 </head>
 <body>
@@ -637,6 +652,36 @@
   <div id="reader"></div>
 
   <button type="button" id="badge-acces" class="lecture" onclick="ouvrirCode()" title="Code d'accès">🔒</button>
+  <div id="ticket-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerTicket()">
+    <div class="bd-modal-box" style="max-width:640px;">
+      <h3 style="margin:0 0 6px;">🧾 Ticket de caisse</h3>
+      <div id="ticket-zone" class="ticket-zone"></div>
+      <p class="info-note" style="margin:6px 0;">Touchez l'image pour zoomer / dézoomer.</p>
+      <div class="bd-modal-btns">
+        <a id="ticket-drive" href="#" target="_blank" rel="noopener" class="lien-btn">Ouvrir dans Drive</a>
+        <button type="button" onclick="fermerTicket()" style="background:#95a5a6;">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="envie-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerEnvieModal()">
+    <div class="bd-modal-box">
+      <h3 style="margin:0 0 8px;">✏️ Compléter l'article à acheter</h3>
+      <label>Titre</label><input type="text" id="em-titre">
+      <label>Auteur</label><input type="text" id="em-auteur">
+      <label>Type</label><select id="em-type"></select>
+      <label>Code-barres</label><input type="text" id="em-isbn" inputmode="numeric" placeholder="facultatif">
+      <label>Série</label><input type="text" id="em-serie" list="em-series" placeholder="nom de la série (facultatif)">
+      <datalist id="em-series"></datalist>
+      <label>N° de tome</label><input type="number" id="em-tome" min="1" max="999" inputmode="numeric" placeholder="ex. 4">
+      <label>Note</label><input type="text" id="em-note" placeholder="Ex : édition intégrale, chez Fnac...">
+      <div class="bd-modal-btns">
+        <button type="button" onclick="fermerEnvieModal()" style="background:#95a5a6;">Annuler</button>
+        <button type="button" onclick="enregistrerEnvieModal()">💾 Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
   <div id="code-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerCode()">
     <div class="bd-modal-box">
       <h3 style="margin:0 0 6px; color:#2c3e50;">🔑 Code d'accès</h3>
@@ -644,7 +689,7 @@
       <input type="password" id="code-saisie" autocomplete="off" autocapitalize="off" placeholder="Votre code" onkeydown="if(event.key==='Enter') validerCode()">
       <div id="code-msg"></div>
       <div class="bd-modal-btns">
-        <button type="button" onclick="fermerCode()" style="background:#95a5a6;">Fermer</button>
+        <button type="button" id="btn-code-fermer" onclick="fermerCode()" style="background:#95a5a6;">Consulter seulement</button>
         <button type="button" id="btn-code-ok" onclick="validerCode()">Valider</button>
       </div>
       <button type="button" id="btn-code-oubli" class="hidden" onclick="oublierCode()" style="margin-top:10px; background:none; color:#c0392b; border:1px solid #c0392b;">Oublier le code sur cet appareil</button>
@@ -831,6 +876,7 @@
           <option value="sans_type">Sans type</option>
           <option value="sans_zone">Sans zone</option>
           <option value="doublons">Doublons possibles</option>
+          <option value="tickets">Avec ticket de caisse</option>
         </select>
       </div>
       </div>
@@ -1185,6 +1231,7 @@
   <!-- À ACHETER -->
   <div id="view-series" class="card hidden">
     <h2 style="margin:0 0 6px;">📚 Mes séries</h2>
+    <input type="search" id="series-recherche" placeholder="🔍 Rechercher une série, un auteur, un titre…" oninput="renderSeries()" style="margin-bottom:8px;">
     <div id="series-page"></div>
   </div>
 
@@ -1866,7 +1913,7 @@
     // =========================================================================
     // CODE D'ACCÈS : sans code valide, lecture seule (le script Google refuse aussi les écritures)
     // =========================================================================
-    const ECRITURES = ['ajouter', 'commentaire', 'photo', 'modifier', 'supprimer', 'mouvement', 'envie_ajouter', 'envie_supprimer', 'serie_total'];
+    const ECRITURES = ['ajouter', 'commentaire', 'photo', 'modifier', 'supprimer', 'mouvement', 'envie_ajouter', 'envie_supprimer', 'envie_modifier', 'serie_total', 'series_migrer'];
     const ACCES = { code: '', nom: '', ouvert: false, verifie: false, admin: false };
     function lireCodeStocke() {
       let c = '';
@@ -1883,10 +1930,12 @@
     function peutEcrire() { return ACCES.ouvert || !!ACCES.nom || !ACCES.verifie && !!ACCES.code; }
     function majBadgeAcces() {
       const b = document.getElementById('badge-acces'); if (!b) return;
-      if (ACCES.nom) { b.textContent = '👤 ' + ACCES.nom + (ACCES.admin ? ' ★' : ''); b.className = ''; }
+      if (ACCES.nom) { b.textContent = '👤 ' + ACCES.nom + ''; b.className = ''; }
       else if (ACCES.ouvert) { b.textContent = '🔓'; b.className = ''; b.title = "Aucun code défini dans le Sheet : accès libre"; }
       else { b.textContent = '🔒 Lecture seule'; b.className = 'lecture'; }
       const o = document.getElementById('btn-code-oubli'); if (o) o.classList.toggle('hidden', !ACCES.code);
+      document.body.classList.toggle('ro', !peutEcrire());
+      const f = document.getElementById('btn-code-fermer'); if (f) f.textContent = ACCES.nom || ACCES.ouvert ? 'Fermer' : 'Consulter seulement';
     }
     function ouvrirCode(msg) {
       document.getElementById('code-modal').classList.remove('hidden');
@@ -1930,24 +1979,31 @@
       const r = await appelVerif(ACCES.code);
       if (!r) { ACCES.verifie = false; majBadgeAcces(); return; }          // pas de réseau : on garde ce qu'on a, le script tranchera
       if (r.status === 'succes') { ACCES.admin = r.admin !== false; ACCES.nom = r.ouvert ? '' : (r.nom || ''); ACCES.ouvert = !!r.ouvert; ACCES.verifie = true; if (ACCES.code && ACCES.nom) ecrireCodeStocke(ACCES.code); }
-      else if (r.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; if (ACCES.code) { ACCES.code = ''; ecrireCodeStocke(''); } }
+      else if (r.status === 'refuse') { const etait = !!ACCES.code; ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; if (ACCES.code) { ACCES.code = ''; ecrireCodeStocke(''); } if (etait) { majBadgeAcces(); ouvrirCode("Ce code n'est plus valide. Entrez le nouveau code, ou consultez seulement."); return; } }
       else { ACCES.ouvert = true; ACCES.verifie = true; }                   // ancien script sans contrôle : accès libre
       majBadgeAcces();
+      if (ACCES.verifie && !ACCES.ouvert && !ACCES.nom) {                   // première connexion sur cet appareil : on demande le code une seule fois
+        let deja = false; try { deja = !!localStorage.getItem('bd_code_demande'); } catch (e) {}
+        if (!deja) { try { localStorage.setItem('bd_code_demande', '1'); } catch (e) {} ouvrirCode('Première connexion sur cet appareil : entrez votre code pour tout pouvoir faire. Il ne sera plus redemandé.'); }
+      }
     }
     function refuserEcriture() {
-      ouvrirCode(ACCES.code ? "Ce code n'est plus valide." : 'Mode lecture seule : entrez votre code pour enregistrer.');
+      ouvrirCode(ACCES.code ? "Ce code n'est plus valide." : 'Mode consultation : entrez votre code pour modifier, prêter ou ajouter.');
     }
     ACCES.code = lireCodeStocke();
+    majBadgeAcces();
     setTimeout(verifierAcces, 300);
 
     // Appel au script Google avec une vraie réponse (JSONP) : permet de savoir si ça a marché
+    let cbCompteur = 0;
     function envoyerAuSheet(payload) {
+      if (payload.action === 'ticket_voir') payload = Object.assign({}, payload, { code: ACCES.code });
       if (ECRITURES.includes(payload.action)) {
         if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return Promise.resolve({ status: 'refuse' }); }
         payload = Object.assign({}, payload, { code: ACCES.code });
       }
       return new Promise((resolve, reject) => {
-        const cb = 'cbEdit_' + Date.now();
+        const cb = 'cbEdit_' + Date.now() + '_' + (++cbCompteur);
         const s = document.createElement('script');
         const fin = () => { clearTimeout(timer); delete window[cb]; s.remove(); };
         const timer = setTimeout(() => { fin(); reject(new Error('timeout')); }, 20000);
@@ -2012,7 +2068,6 @@
     async function supprimerBD() {
       const bd = bdEnEdition;
       if (!bd) return;
-      if (ACCES.verifie && !ACCES.ouvert && !ACCES.admin) { afficherMessage("🔒 La suppression est réservée à l'administrateur.", '#fff3cd', '#856404'); return; }
       if (!confirm(`Supprimer définitivement « ${bd.titre || 'cet article'} » du stock ?`)) return;
       const zone = bd.zone || '';
       const btn = document.getElementById('btn-edit-del');
@@ -2652,7 +2707,7 @@
       let sx = 0, sy = 0, dx = 0, card = null, actif = false;
       liste.addEventListener('touchstart', e => {
         const c = e.target.closest('.bd-card');
-        if (!c || e.target.closest('.card-menu, .comment-box, input, button')) { card = null; return; }
+        if (!c || !peutEcrire() || e.target.closest('.card-menu, .comment-box, input, button')) { card = null; return; }
         card = c; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; actif = false; c.style.transition = 'none';
       }, { passive: true });
       liste.addEventListener('touchmove', e => {
@@ -2694,6 +2749,12 @@
       nav = { actif: true, type: t, rubrique: null, valeur: null, tout: false };
       filtrerStock();
       allerExplorateur();
+    }
+    function filtrerTickets() {
+      reinitialiserFiltres();
+      document.getElementById('filter-rangement').value = 'tickets';
+      filtrerStock();
+      document.getElementById('liste-bd').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     function filtrerARanger() {
       reinitialiserFiltres();
@@ -2826,6 +2887,8 @@
       });
       const nr = calculerARanger().total;
       if (nr > 0) html += `<button type="button" class="chip-type${rang === 'a_ranger' ? ' actif' : ''}" style="--tc:#c0504d" onclick="filtrerARanger()">🧹 À ranger <span class="n">${nr}</span></button>`;
+      const nt = peutEcrire() ? stockCache.filter(b => lienSur(b.ticket)).length : 0;
+      if (nt > 0) html += `<button type="button" class="chip-type${rang === 'tickets' ? ' actif' : ''}" style="--tc:#16a085" onclick="filtrerTickets()">🧾 Tickets <span class="n">${nt}</span></button>`;
       document.getElementById('stats-types').innerHTML = html;
     }
     function mettreAJourStats() {
@@ -3031,17 +3094,36 @@
         (prete ? ligne('Prêté à', echapperHtml(bd.emprunteur || '?') + (bd.date ? ` · depuis le ${echapperHtml(formaterDate(bd.date))}` : '')) : '') +
         ligne('Code-barres', bd.isbn && !estCodeInterne(bd.isbn) ? echapperHtml(bd.isbn) : '<i>sans code-barres</i>') +
         comms.map((c, i) => ligne(comms.length > 1 ? `Commentaire ${i + 1}` : 'Commentaire', echapperHtml(c))).join('') +
-        (lienSur(bd.ticket) ? ligne('Ticket', `<a href="${echapperHtml(lienSur(bd.ticket))}" target="_blank" rel="noopener">🧾 Voir le ticket</a> · <a href="#" onclick="photoExistante('ticket');return false;">remplacer</a>`) : '') +
         `</div>` +
+        `<div class="ticket-bloc ecriture"><b>🧾 Ticket de caisse</b>` + (lienSur(bd.ticket)
+          ? `<div class="tb"><button type="button" class="tk-voir" onclick="voirTicket()">👁 Voir le ticket</button><button type="button" onclick="photoExistante('ticket')">🔄 Remplacer</button></div>`
+          : `<div class="tb"><span style="color:var(--muted);font-size:.9em;">Aucun ticket enregistré</span><button type="button" onclick="photoExistante('ticket')">📷 Ajouter le ticket</button></div>`) + `</div>` +
         `<div class="detail-actions">` +
         (bd.zone ? `<button style="background:#2980b9;" onclick="detailLocaliser()">📍 Localiser</button>` : `<button style="background:#95a5a6;" disabled>📍 Pas de zone</button>`) +
-        `<button style="background:#27ae60;" onclick="detailModifier(false)">✏️ Modifier</button>` +
-        `<button class="large" style="background:${prete ? '#e67e22' : '#8e44ad'};" onclick="detailModifier(true)">${prete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>` +
-        `<button style="background:#16a085;" onclick="photoExistante('perso')">📷 ${bd.couverture ? 'Changer la photo' : 'Ma photo'}</button>` +
-        (lienSur(bd.ticket) ? '' : `<button style="background:#16a085;" onclick="photoExistante('ticket')">🧾 Ajouter le ticket</button>`) +
+        `<button class="ecriture" style="background:#27ae60;" onclick="detailModifier(false)">✏️ Modifier</button>` +
+        `<button class="large ecriture" style="background:${prete ? '#e67e22' : '#8e44ad'};" onclick="detailModifier(true)">${prete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>` +
+        `<button class="ecriture" style="background:#16a085;" onclick="photoExistante('perso')">📷 ${bd.couverture ? 'Changer la photo' : 'Ma photo'}</button>` +
         (serieInfo && serieInfo.cle ? `<button class="large" style="background:#34495e;" onclick="fermerDetail();ouvrirSeries('${serieInfo.cle}')">📚 Série « ${echapperHtml(serieInfo.nom)} » : tomes</button>` : '') +
         `<button class="large" style="background:#7f8c8d;" onclick="fermerDetail()">Fermer</button></div>`;
       document.getElementById('detail-modal').classList.remove('hidden');
+    }
+    // ----- Visionneuse de ticket de caisse -----
+    const ticketCache = {};
+    function fermerTicket() { document.getElementById('ticket-modal').classList.add('hidden'); }
+    async function voirTicket() {
+      const bd = detailBd; if (!bd || !lienSur(bd.ticket)) return;
+      const url = lienSur(bd.ticket), zone = document.getElementById('ticket-zone');
+      document.getElementById('ticket-drive').href = url;
+      document.getElementById('ticket-modal').classList.remove('hidden');
+      const montrer = src => { zone.innerHTML = `<img src="${src}" alt="Ticket de caisse" onclick="this.classList.toggle('zoom')">`; };
+      if (ticketCache[url]) { montrer(ticketCache[url]); return; }
+      zone.innerHTML = '<div style="padding:30px;text-align:center;"><span class="spinner"></span> Chargement du ticket…</div>';
+      try {
+        const res = await envoyerAuSheet({ action: 'ticket_voir', url });
+        if (res && res.status === 'succes' && res.image) { ticketCache[url] = res.image; montrer(res.image); return; }
+        const m = res && res.status === 'refuse' ? 'Code manquant ou invalide.' : (res && res.message) || 'Le script Google doit être mis à jour (v8).';
+        zone.innerHTML = `<p class="info-note">Impossible d'afficher le ticket ici : ${echapperHtml(m)}<br>Utilisez « Ouvrir dans Drive » ci-dessous.</p>`;
+      } catch (e) { zone.innerHTML = '<p class="info-note">Pas de réponse du script Google. Utilisez « Ouvrir dans Drive » ci-dessous.</p>'; }
     }
     function fermerDetail() { document.getElementById('detail-modal').classList.add('hidden'); }
     function detailLocaliser() { const b = detailBd; fermerDetail(); if (b) localiserDansBiblio(b.zone, b.titre); }
@@ -3077,7 +3159,7 @@
       const rangeOk = bd => {
         const sansT = !TYPES.includes(bd.type), sansZ = !(bd.zone || '').toString().trim();
         if (rangF === 'sans_type') return sansT; if (rangF === 'sans_zone') return sansZ;
-        if (rangF === 'a_ranger') return sansT || sansZ; if (rangF === 'doublons') return dbl.has(bd);
+        if (rangF === 'tickets') return !!lienSur(bd.ticket) && peutEcrire(); if (rangF === 'a_ranger') return sansT || sansZ; if (rangF === 'doublons') return dbl.has(bd);
         return true;
       };
       const autresOk = bd => typeOk(bd) && zoneOk(bd) && rangeOk(bd);
@@ -3205,6 +3287,7 @@
                 ${typeOk2 ? `<span class="badge badge-type">${TYPE_ICONES[typeOk2]} ${echapperHtml(typeOk2)}</span>` : ''}
                 ${bd.zone ? `<span class="bd-zone-pill">📍 ${bd.zone}</span>` : ''}
                 ${dbl && dbl.has(bd) ? `<span class="badge badge-prete">⚠️ Doublon ?</span>` : ''}
+                ${lienSur(bd.ticket) ? `<span class="badge ecriture" title="Ticket de caisse enregistré">🧾 Ticket</span>` : ''}
               </div>
               <div class="comment-box" onclick="event.stopPropagation()">
                 <div id="comm-view-${idx}">${hasComment ? `<div class="comment-display">💬 ${bd.commentaire}</div>` : ''}</div>
@@ -3218,10 +3301,10 @@
             </div>
             <button class="card-menu-btn" onclick="toggleMenuCarte(event, ${idx})" aria-label="Actions">⋯</button>
             <div class="card-menu hidden" id="menu-${idx}" onclick="event.stopPropagation()">
-              <button onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}')">✏️ Modifier la fiche</button>
-              <button onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}'); choisirMouvement('${estPrete ? 'entree' : 'sortie'}')">${estPrete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>
+              <button class="ecriture" onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}')">✏️ Modifier la fiche</button>
+              <button class="ecriture" onclick="fermerMenusCartes(); ouvrirEditionBD('${bd.isbn}', '${zoneRaw}'); choisirMouvement('${estPrete ? 'entree' : 'sortie'}')">${estPrete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>
               ${bd.zone ? `<button onclick="fermerMenusCartes(); localiserDansBiblio('${zoneSafe}', '${titreSafe}')">📍 Localiser</button>` : ''}
-              <button onclick="fermerMenusCartes(); ouvrirEditionCommentaire(event, ${idx})">💬 ${hasComment ? 'Modifier' : 'Ajouter'} le commentaire</button>
+              <button class="ecriture" onclick="fermerMenusCartes(); ouvrirEditionCommentaire(event, ${idx})">💬 ${hasComment ? 'Modifier' : 'Ajouter'} le commentaire</button>
             </div>
           </div>
         `;
@@ -3523,13 +3606,15 @@
     }
     function envieExiste(e) {
       const c = normCode(e.isbn), t = normTxt(e.titre);
-      return envies.find(x => (c && normCode(x.isbn) === c) || (!c && t && normTxt(x.titre) === t));
+      return envies.find(x => (c && normCode(x.isbn) === c) ||
+        (e.serie && e.tome && x.serie && x.tome && normTxt(x.serie) === normTxt(e.serie) && String(x.tome) === String(e.tome)) ||
+        (!c && t && normTxt(x.titre) === t));
     }
     function garde() { if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return false; } return true; }
     function envieAjouter(e) {
       if (!garde()) return null;
       if (envieExiste(e)) { afficherMessage('Déjà dans votre liste.', '#fff3cd', '#856404'); return false; }
-      e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), isbn: normCode(e.isbn), titre: e.titre || '', auteur: e.auteur || '', type: e.type || '', note: e.note || '', date: aujourdhui(), sync: false };
+      e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), isbn: normCode(e.isbn), titre: e.titre || '', auteur: e.auteur || '', type: e.type || '', note: e.note || '', serie: e.serie || '', tome: e.tome != null ? String(e.tome) : '', date: aujourdhui(), sync: false };
       envies.unshift(e); ecrireJson('bd_envies', envies); renderEnvies(); envoyerEnvie(e);
       return true;
     }
@@ -3542,15 +3627,41 @@
       document.getElementById('envies-compte').textContent = envies.length ? `Ma liste (${envies.length})` : 'Ma liste';
       const c = document.getElementById('envies-liste');
       const fq = normTxt((document.getElementById('envie-recherche') || {}).value || '');
-      const vues = fq ? envies.filter(e => normTxt([e.titre, e.auteur, e.type, e.note, e.isbn].join(' ')).includes(fq)) : envies;
+      const vues = fq ? envies.filter(e => normTxt([e.titre, e.auteur, e.type, e.note, e.isbn, e.serie].join(' ')).includes(fq)) : envies;
       if (fq) document.getElementById('envies-compte').textContent = `Ma liste (${vues.length}/${envies.length})`;
       c.innerHTML = vues.length ? vues.map(e => {
         const t = TYPES.includes(e.type) ? e.type : '';
-        return `<div class="envie-ligne"><div class="txt"><div class="t">${t ? TYPE_ICONES[t] + ' ' : ''}${echapperHtml(e.titre || e.isbn || '?')}</div>` +
-          `<div class="s">${echapperHtml([e.auteur, e.note, e.isbn].filter(Boolean).join(' · '))}</div></div>` +
+        return `<div class="envie-ligne"><div class="txt" onclick="envieEditer('${e.id}')" title="Toucher pour compléter la fiche"><div class="t">${t ? TYPE_ICONES[t] + ' ' : ''}${echapperHtml(e.titre || e.isbn || '?')}</div>` +
+          `<div class="s">${echapperHtml([e.serie ? e.serie + (e.tome ? ' · tome ' + e.tome : '') : '', e.auteur, e.note, e.isbn].filter(Boolean).join(' · ') || 'Toucher pour compléter')}</div></div>` +
           `<button type="button" class="mini-btn vert" onclick="envieAchetee_('${e.id}')">✅ Acheté</button>` +
           `<button type="button" class="mini-btn" onclick="envieSupprimer('${e.id}')" aria-label="Retirer">🗑</button></div>`;
       }).join('') : fq ? '<p class="info-note">Aucun article ne correspond.</p>' : '<p class="info-note">Votre liste est vide. Scannez un article en magasin, ou ajoutez-le à la main.</p>';
+    }
+    // ----- Compléter un article de la liste À acheter -----
+    let envieEdit = null;
+    function envieEditer(id) {
+      const e = envies.find(x => x.id === id); if (!e) return;
+      if (!garde()) return;
+      envieEdit = id;
+      const set = (k, v) => document.getElementById('em-' + k).value = v || '';
+      document.getElementById('em-type').innerHTML = '<option value="">(type)</option>' + TYPES.map(t => `<option>${t}</option>`).join('');
+      document.getElementById('em-series').innerHTML = nomsSeries().map(n => `<option value="${echapperHtml(n)}">`).join('');
+      set('titre', e.titre); set('auteur', e.auteur); set('type', e.type); set('isbn', e.isbn); set('serie', e.serie); set('tome', e.tome); set('note', e.note);
+      document.getElementById('envie-modal').classList.remove('hidden');
+    }
+    function fermerEnvieModal() { document.getElementById('envie-modal').classList.add('hidden'); envieEdit = null; }
+    async function enregistrerEnvieModal() {
+      const e = envies.find(x => x.id === envieEdit); if (!e) return fermerEnvieModal();
+      const v = k => document.getElementById('em-' + k).value.trim();
+      if (!v('titre')) { alert('Indiquez au moins un titre.'); return; }
+      Object.assign(e, { titre: v('titre'), auteur: v('auteur'), type: v('type'), isbn: normCode(v('isbn')), serie: v('serie'), tome: v('serie') ? v('tome') : '', note: v('note') });
+      ecrireJson('bd_envies', envies); renderEnvies(); fermerEnvieModal();
+      try {
+        const { sync, ...pur } = e;
+        const res = e.sync === false ? await envoyerAuSheet({ action: 'envie_ajouter', ...pur }) : await envoyerAuSheet({ action: 'envie_modifier', ...pur });
+        if (res && res.status === 'succes') { e.sync = true; ecrireJson('bd_envies', envies); afficherMessage('✅ Fiche mise à jour', '#d4edda', '#155724'); }
+        else afficherMessage('Enregistré sur cet appareil. Le script Google doit être mis à jour (v8) pour le synchroniser.', '#fff3cd', '#856404');
+      } catch (err) { afficherMessage('Enregistré sur cet appareil (pas de réponse du script Google).', '#fff3cd', '#856404'); }
     }
     function envieAchetee_(id) {
       const e = envies.find(x => x.id === id); if (!e) return;
@@ -3560,7 +3671,8 @@
       document.getElementById('isbn').value = e.isbn || '';
       document.getElementById('titre').value = e.titre || '';
       document.getElementById('auteur').value = e.auteur || '';
-      if (e.auteur) document.getElementById('plus-details').open = true;
+      if (e.auteur || e.serie) document.getElementById('plus-details').open = true;
+      if (e.serie) definirSerieForm('', e.serie, e.tome && e.tome !== '-' ? e.tome : '', 0);
       setTypeAjout(TYPES.includes(e.type) ? e.type : '');
       if (e.isbn) rechercherBD(e.isbn);
       afficherMessage('Complétez la fiche puis enregistrez : l\'article quittera la liste.', '#d4edda', '#155724');
@@ -3659,15 +3771,17 @@
       const box = document.getElementById('series-page'); if (!box) return;
       const gs = construireSeries();
       const inc = gs.filter(g => g.manquants.length);
-      const liste = seriesFiltre === 'incompletes' ? inc : gs;
+      const fq = normTxt((document.getElementById('series-recherche') || {}).value || '');
+      let liste = seriesFiltre === 'incompletes' ? inc : gs;
+      if (fq) liste = liste.filter(g => normTxt([g.nom, g.auteur].concat(g.items.map(i => i.bd.titre + ' ' + (i.bd.auteur || ''))).join(' ')).includes(fq));
       const anciennes = stockCache.filter(b => b.serie && (b.tome == null || b.tome === '')).length;
       let h = `<div class="ser-tools">` +
         `<button type="button" class="${seriesFiltre === 'toutes' ? 'on' : ''}" onclick="seriesFiltre='toutes';renderSeries()">Toutes (${gs.length})</button>` +
         `<button type="button" class="${seriesFiltre === 'incompletes' ? 'on' : ''}" onclick="seriesFiltre='incompletes';renderSeries()">Incomplètes (${inc.length})</button>` +
         `<button type="button" onclick="ouvrirPdf('series')">📄 PDF</button></div>` +
         `<p class="info-note" style="margin:0 0 8px;">Le nom de la série, le n° de tome et le nombre d'articles se saisissent dans la fiche de l'article. Touchez une série pour voir ses tomes.</p>`;
-      if (anciennes) h += `<div class="info-note" style="margin:0 0 8px;background:#fff6e0;">🧹 ${anciennes} fiche${anciennes > 1 ? 's' : ''} ancienne${anciennes > 1 ? 's' : ''} ont encore nom et numéro dans le même champ. <button type="button" onclick="migrerSeries()" style="margin-left:6px;">Séparer automatiquement</button></div>`;
-      if (!liste.length) h += '<p class="info-note">Aucune série à afficher.</p>';
+      if (anciennes) h += `<div class="info-note" style="margin:0 0 8px;background:#fff6e0;">🧹 ${anciennes} fiche${anciennes > 1 ? 's' : ''} ancienne${anciennes > 1 ? 's' : ''} ont encore nom et numéro dans le même champ. <button type="button" class="ecriture" onclick="migrerSeries()" style="margin-left:6px;">Séparer automatiquement</button></div>`;
+      if (!liste.length) h += fq ? '<p class="info-note">Aucune série ne correspond à la recherche.</p>' : '<p class="info-note">Aucune série à afficher.</p>';
       liste.forEach(g => {
         const tc = TYPE_COULEURS[g.type] || 'var(--green)';
         const poss = g.nums.size, complet = g.total && !g.manquants.length, pct = g.total ? Math.min(100, Math.round(100 * poss / g.total)) : 0;
@@ -3675,7 +3789,7 @@
         for (let n = 1; n <= g.total; n++) {
           const it = g.items.filter(i => i.num === n);
           if (it.length) cases += `<button type="button" class="ser-case" style="--tc:${tc}" onclick="serieOuvrir('${g.cle}',${n})">${n}${it.length > 1 ? `<sup>×${it.length}</sup>` : ''}</button>`;
-          else cases += `<button type="button" class="ser-case manque ${envieExiste({ titre: g.nom + ' — Tome ' + n }) ? 'enlist' : ''}" onclick="serieEnvie('${g.cle}',${n})" aria-label="Tome ${n} manquant">${n}</button>`;
+          else cases += `<button type="button" class="ser-case manque ${envieExiste({ titre: g.nom + ' — Tome ' + n, serie: g.nom, tome: n }) ? 'enlist' : ''}" onclick="serieEnvie('${g.cle}',${n})" aria-label="Tome ${n} manquant">${n}</button>`;
         }
         const sansNum = g.items.filter(i => i.num == null).length;
         const ouvert = seriesFocus === g.cle ? ' open' : '';
@@ -3685,9 +3799,9 @@
           `</summary><div class="ser-corps">`;
         if (g.total) h += `<div class="ser-cases">${cases}</div>`;
         if (sansNum) h += `<div class="ser-manq">${sansNum} article${sansNum > 1 ? 's' : ''} sans numéro de tome</div>`;
-        if (g.manquants.length) h += `<div class="ser-manq">Manque : ${g.manquants.join(', ')} <button type="button" onclick="serieToutEnvie('${g.cle}')">🛒 Tout ajouter à ma liste</button></div>`;
+        if (g.manquants.length) h += `<div class="ser-manq">Manque : ${g.manquants.join(', ')} <button type="button" class="ecriture" onclick="serieToutEnvie('${g.cle}')">🛒 Tout ajouter à ma liste</button></div>`;
         else if (complet) h += `<div class="ser-manq" style="color:var(--green);font-weight:700;">✔ Série complète</div>`;
-        h += `<div class="ser-manq"><button type="button" onclick="serieTotal('${g.cle}')">✏️ ${g.total ? 'Modifier' : 'Indiquer'} le nombre d'articles</button></div></div></details>`;
+        h += `<div class="ser-manq ecriture"><button type="button" onclick="serieTotal('${g.cle}')">✏️ ${g.total ? 'Modifier' : 'Indiquer'} le nombre d'articles</button></div></div></details>`;
       });
       box.innerHTML = h;
       if (seriesFocus) { const e = document.getElementById('ser-' + seriesFocus.replace(/ /g, '_')); if (e) setTimeout(() => e.scrollIntoView({ block: 'start' }), 50); seriesFocus = ''; }
@@ -3717,15 +3831,15 @@
     }
     function serieEnvie(cle, n) {
       const g = construireSeries().find(x => x.cle === cle); if (!g) return;
-      const e = { titre: `${g.nom} — Tome ${n}`, auteur: g.auteur, type: g.type };
+      const e = { titre: `${g.nom} — Tome ${n}`, auteur: g.auteur, type: g.type, serie: g.nom, tome: String(n) };
       const ex = envieExiste(e);
-      if (ex) { if (confirm(`« ${e.titre} » est déjà dans votre liste. Le retirer ?`)) envieSupprimer(ex.id); }
-      else envieAjouter(e);
+      if (ex) { envieSupprimer(ex.id); afficherMessage(`↩️ Tome ${n} retiré de la liste À acheter`, '#e8f1fb', '#1f4e79'); }
+      else if (envieAjouter(e)) afficherMessage(`🛒 Tome ${n} ajouté à la liste À acheter (touchez-le encore pour l'annuler)`, '#d4edda', '#155724');
       renderSeries();
     }
     function serieToutEnvie(cle) {
       const g = construireSeries().find(x => x.cle === cle); if (!g) return;
-      g.manquants.forEach(n => envieAjouter({ titre: `${g.nom} — Tome ${n}`, auteur: g.auteur, type: g.type }));
+      g.manquants.forEach(n => envieAjouter({ titre: `${g.nom} — Tome ${n}`, auteur: g.auteur, type: g.type, serie: g.nom, tome: String(n) }));
       afficherMessage(`🛒 ${g.manquants.length} tome(s) ajouté(s) à la liste À acheter`, '#d4edda', '#155724');
       renderSeries();
     }
@@ -4146,6 +4260,7 @@
     majListeSeries();
 
     function switchTab(tab) {
+      if (['ajout', 'rafale', 'pret', 'envies'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
       ongletActif = tab;
       setTimeout(majCorpsAjout, 0);
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
