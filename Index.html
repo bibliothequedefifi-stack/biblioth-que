@@ -3803,5 +3803,103 @@
       window._toastTimer = setTimeout(() => { st.style.display = 'none'; }, 5000);
     }
   </script>
+    <!-- ===================================================================== -->
+  <!-- EXTENSION ONGLET BEDETHEQUE                                           -->
+  <!-- ===================================================================== -->
+  <script>
+    (function initOngletBedetheque() {
+      const URL_DEPART = "https:" + "https://bedetheque.com";
+
+      // 1. Ajoute le bouton d'onglet dans la barre du bas
+      const tabs = document.querySelector(".tabs");
+      if (tabs && !document.getElementById("tab-bedetheque")) {
+        tabs.insertAdjacentHTML("beforeend",
+          '<button class="tab" id="tab-bedetheque" onclick="switchTab(\'bedetheque\')"><span class="ti">🌐</span><span>Bedetheque</span></button>'
+        );
+      }
+
+      // 2. Crée la vue de l'onglet Bedetheque
+      const viewEnvies = document.getElementById("view-envies");
+      if (viewEnvies && !document.getElementById("view-bedetheque")) {
+        viewEnvies.insertAdjacentHTML("afterend", `
+          <div id="view-bedetheque" class="card hidden" style="padding: 10px;">
+            <div style="display:flex; gap:6px; margin-bottom:8px; align-items:center;">
+              <button type="button" class="mini-btn" onclick="chargerBedetheque('${URL_DEPART}')" title="Raccourci initial">🏠</button>
+              <input type="url" id="bdt-url" value="${URL_DEPART}" placeholder="URL Bedetheque..." style="margin:0; padding:7px 10px; font-size:0.85em;" onkeydown="if(event.key==='Enter') chargerBedetheque(this.value)">
+              <button type="button" class="mini-btn vert" style="margin:0;" onclick="chargerBedetheque(document.getElementById('bdt-url').value)">Aller</button>
+            </div>
+            <p class="info-note" style="margin:0 0 8px;">💡 Cliquez sur une miniature, puis <strong>touchez ou sélectionnez l'EAN</strong> (978...) pour remplir automatiquement l'onglet ➕ Ajouter.</p>
+            <div id="bdt-loader" class="hidden" style="text-align:center; padding:20px;"><span class="spinner"></span> Chargement de Bedetheque…</div>
+            <iframe id="bdt-frame" style="width:100%; height:72vh; border:1px solid var(--border); border-radius:10px; background:#fff;" sandbox="allow-scripts allow-same-origin"></iframe>
+          </div>
+        `);
+      }
+
+      // 3. Étend switchTab pour gérer le nouvel onglet
+      const ancienSwitchTab = window.switchTab;
+      window.switchTab = function(tab) {
+        const viewBdt = document.getElementById("view-bedetheque");
+        if (tab === "bedetheque") {
+          ongletActif = "bedetheque";
+          document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+          document.getElementById("tab-bedetheque").classList.add("active");
+          ["view-accueil", "form-ajout", "form-rafale", "form-pret", "view-stock", "view-biblio", "view-series", "view-envies"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add("hidden");
+          });
+          viewBdt.classList.remove("hidden");
+          document.getElementById("reader").classList.add("hidden");
+          document.getElementById("status").style.display = "none";
+          if (typeof afficherIndexAz === "function") afficherIndexAz();
+          if (!document.getElementById("bdt-frame").srcdoc) {
+            chargerBedetheque(document.getElementById("bdt-url").value);
+          }
+        } else {
+          if (viewBdt) viewBdt.classList.add("hidden");
+          ancienSwitchTab(tab);
+        }
+      };
+
+      // 4. Charge la page via le proxy Google Apps Script
+      window.chargerBedetheque = async function(url) {
+        url = (url || "").trim();
+        if (!url) return;
+        document.getElementById("bdt-url").value = url;
+        const loader = document.getElementById("bdt-loader");
+        const frame = document.getElementById("bdt-frame");
+        loader.classList.remove("hidden");
+        try {
+          const res = await envoyerAuSheet({ action: "proxy_bedetheque", url: url });
+          if (res && res.status === "succes" && res.html) {
+            frame.srcdoc = res.html;
+          } else {
+            afficherMessage("❌ " + ((res && res.message) || "Impossible de charger la page Bedetheque."), "#f8d7da", "#721c24");
+          }
+        } catch (e) {
+          afficherMessage("❌ Erreur réseau lors du chargement de Bedetheque.", "#f8d7da", "#721c24");
+        } finally {
+          loader.classList.add("hidden");
+        }
+      };
+
+      // 5. Écoute les clics et sélections d'EAN dans Bedetheque
+      window.addEventListener("message", function(event) {
+        if (!event.data) return;
+        if (event.data.type === "BEDETHEQUE_NAV" && event.data.url) {
+          chargerBedetheque(event.data.url);
+        }
+        if (event.data.type === "BEDETHEQUE_EAN" && event.data.ean) {
+          const ean = event.data.ean;
+          switchTab("ajout");
+          ouvrirFormAjout();
+          const inputIsbn = document.getElementById("isbn");
+          inputIsbn.value = ean;
+          rechercherBD(ean);
+          afficherMessage("✅ EAN récupéré depuis Bedetheque : " + ean, "#d4edda", "#155724");
+        }
+      });
+    })();
+  </script>
+
 </body>
 </html>
