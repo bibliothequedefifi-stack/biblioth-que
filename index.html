@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v57</title>
+  <title>Gestion Stock BD & Bibliothèque — v58</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -1242,14 +1242,11 @@
 
   <div id="view-bedetheque" class="card hidden">
     <h2 style="margin:0 0 6px;">🌐 Bedetheque</h2>
-    <div class="bdg-barre">
-      <button type="button" onclick="bdgRetour()" aria-label="Retour">◀</button>
-      <input type="text" id="bdg-adresse" placeholder="https://www.bedetheque.com" onkeydown="if(event.key==='Enter') bdgAller()">
-      <button type="button" onclick="bdgAller()">OK</button>
-    </div>
-    <p class="info-note" style="margin:6px 0;">Ouvrez une fiche album, puis touchez ou surlignez son code EAN (978… ou 979…) : il est envoyé directement dans « Ajouter ».</p>
+    <p class="info-note" style="margin:0 0 10px;">1. Ouvrez Bedetheque et trouvez la fiche de l'album.<br>2. Copiez son code EAN (978… ou 979…) : appui long sur le numéro, puis « Copier ».<br>3. Revenez ici et touchez « Coller l'EAN ».</p>
+    <a class="lien-btn" style="display:block;text-align:center;padding:14px;font-size:1.05em;" href="https://www.bedetheque.com/" target="_blank" rel="noopener">🌐 Ouvrir Bedetheque</a>
+    <button type="button" onclick="bdgColler()" style="margin-top:10px;width:100%;padding:14px;font-size:1.05em;">📋 Coller l'EAN</button>
+    <div style="display:flex;gap:6px;margin-top:10px;"><input type="text" id="bdg-ean" inputmode="numeric" placeholder="ou saisissez / collez l'EAN ici" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter') bdgEnvoyer(this.value)"><button type="button" style="width:auto;margin:0;" onclick="bdgEnvoyer(document.getElementById('bdg-ean').value)">OK</button></div>
     <div id="bdg-etat" class="info-note hidden"></div>
-    <iframe id="bdg-cadre" title="Bedetheque" sandbox="allow-scripts allow-forms"></iframe>
   </div>
 
   <div id="view-envies" class="card hidden">
@@ -2014,7 +2011,7 @@
     // Appel au script Google avec une vraie réponse (JSONP) : permet de savoir si ça a marché
     let cbCompteur = 0;
     function envoyerAuSheet(payload) {
-      if (payload.action === 'ticket_voir' || payload.action === 'proxy_bedetheque') payload = Object.assign({}, payload, { code: ACCES.code });
+      if (payload.action === 'ticket_voir') payload = Object.assign({}, payload, { code: ACCES.code });
       if (ECRITURES.includes(payload.action)) {
         if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return Promise.resolve({ status: 'refuse' }); }
         payload = Object.assign({}, payload, { code: ACCES.code });
@@ -4277,52 +4274,24 @@
     majListeSeries();
 
 
-    // ----- Onglet Bedetheque : page récupérée par le script Google, affichée dans un cadre isolé -----
-    const BDG_ACCUEIL = 'https://www.bedetheque.com/';
-    const BDG_OK = /^https?:\/\/(www\.)?bedetheque\.com(\/|$)/i;
-    let bdgHisto = [];
-    async function bdgCharger(url, sansHisto) {
-      if (!BDG_OK.test(url)) { afficherMessage('Seules les pages de bedetheque.com sont autorisées.', '#fff3cd', '#856404'); return; }
-      const et = document.getElementById('bdg-etat'); et.classList.remove('hidden'); et.innerHTML = '<span class="spinner"></span> Chargement…';
-      try {
-        const res = await envoyerAuSheet({ action: 'proxy_bedetheque', url });
-        if (res && res.status === 'succes' && res.html) {
-          document.getElementById('bdg-cadre').srcdoc = res.html;
-          document.getElementById('bdg-adresse').value = res.url || url;
-          if (!sansHisto) bdgHisto.push(res.url || url);
-          et.classList.add('hidden');
-        } else bdgErreur(url, res && res.status === 'refuse' ? 'Code manquant ou invalide.' : ((res && res.message) || (res && res.status ? 'Réponse inattendue (' + res.status + ')' : 'Le script Google doit être mis à jour (v9).')));
-      } catch (e) { bdgErreur(url, 'Pas de réponse du script Google (délai dépassé).'); }
+    // ----- Onglet Bedetheque : le site est ouvert dans le navigateur, le code EAN copié est repris ici -----
+    function bdgEnvoyer(txt) {
+      const m = /97[89]\d{10}/.exec(String(txt || '').replace(/[\s.-]/g, ''));
+      const et = document.getElementById('bdg-etat');
+      if (!m) { et.classList.remove('hidden'); et.textContent = 'Aucun code EAN (13 chiffres commençant par 978 ou 979) trouvé dans « ' + String(txt || '').slice(0, 40) + ' ».'; return; }
+      et.classList.add('hidden'); document.getElementById('bdg-ean').value = '';
+      switchTab('ajout'); ouvrirFormAjout();
+      document.getElementById('isbn').value = m[0];
+      afficherMessage('📥 Code ' + m[0] + ' repris depuis Bedetheque', '#d4edda', '#155724');
+      rechercherBD(m[0]);
     }
-    function bdgErreur(url, msg) {
-      const et = document.getElementById('bdg-etat'); et.classList.remove('hidden');
-      let aide = '';
-      if (/autori|permission|UrlFetchApp|external/i.test(msg)) aide = '<br>Dans Apps Script : exécutez une fois une fonction (ex. proxyBedetheque_) pour accepter l\'autorisation « se connecter à un service externe », puis redéployez.';
-      et.innerHTML = '❌ ' + echapperHtml(msg) + aide + '<br><a href="' + echapperHtml(url) + '" target="_blank" rel="noopener">Ouvrir Bedetheque dans le navigateur</a>';
+    async function bdgColler() {
+      try { bdgEnvoyer(await navigator.clipboard.readText()); }
+      catch (e) { const et = document.getElementById('bdg-etat'); et.classList.remove('hidden'); et.textContent = "Le presse-papiers n'est pas accessible : collez le code dans la case ci-dessous."; document.getElementById('bdg-ean').focus(); }
     }
-    function bdgAller() {
-      let u = document.getElementById('bdg-adresse').value.trim() || BDG_ACCUEIL;
-      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-      bdgCharger(u);
-    }
-    function bdgRetour() { if (bdgHisto.length > 1) { bdgHisto.pop(); bdgCharger(bdgHisto[bdgHisto.length - 1], true); } }
-    function bdgOuvrirOnglet() { if (!bdgHisto.length) bdgCharger(BDG_ACCUEIL); }
-    window.addEventListener('message', ev => {
-      const cadre = document.getElementById('bdg-cadre');
-      if (!cadre || ev.source !== cadre.contentWindow || !ev.data) return;     // uniquement notre cadre
-      const d = ev.data;
-      if (d.type === 'BEDETHEQUE_NAV' && typeof d.url === 'string') bdgCharger(d.url);
-      else if (d.type === 'BEDETHEQUE_EAN' && /^97[89]\d{10}$/.test(String(d.ean))) {
-        switchTab('ajout'); ouvrirFormAjout();
-        document.getElementById('isbn').value = d.ean;
-        afficherMessage('📥 Code ' + d.ean + ' repris depuis Bedetheque', '#d4edda', '#155724');
-        rechercherBD(d.ean);
-      }
-    });
     function switchTab(tab) {
-      if (['ajout', 'rafale', 'pret', 'envies', 'bedetheque'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
+      if (['ajout', 'rafale', 'pret', 'envies'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
       ongletActif = tab;
-      if (tab === 'bedetheque') setTimeout(bdgOuvrirOnglet, 0);
       setTimeout(majCorpsAjout, 0);
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById('tab-' + (tab === 'rafale' ? 'ajout' : tab)).classList.add('active');
