@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v58</title>
+  <title>Gestion Stock BD & Bibliothèque — v59</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -644,8 +646,6 @@
     .envie-ligne .txt { cursor: pointer; }
     .ser-case.manque.enlist { background: #fff1de; border-width: 2px; font-weight: 800; }
     .ser-case.manque.enlist::after { content: '🛒'; font-size: .6em; margin-left: 2px; }
-    .bdg-barre { display: flex; gap: 6px; } .bdg-barre input { flex: 1; min-width: 0; } .bdg-barre button { width: auto; padding: 8px 12px; margin: 0; }
-    #bdg-cadre { width: 100%; height: 62vh; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
     .tab span:last-child { white-space: nowrap; }
     #tab-biblio { display: none; }
 </style>
@@ -708,7 +708,6 @@
     <button class="tab" id="tab-stock" onclick="switchTab('stock')"><span class="ti">📖</span><span>Mon stock</span></button>
     <button class="tab" id="tab-biblio" onclick="switchTab('biblio')"><span class="ti">🗄️</span><span>Biblio</span></button>
     <button class="tab" id="tab-series" onclick="switchTab('series')"><span class="ti">📚</span><span>Séries</span></button>
-    <button class="tab" id="tab-bedetheque" onclick="switchTab('bedetheque')"><span class="ti">🌐</span><span>Web BD</span></button>
     <button class="tab" id="tab-envies" onclick="switchTab('envies')"><span class="ti">🛒</span><span>À acheter</span></button>
   </div>
 
@@ -1238,15 +1237,6 @@
     <h2 style="margin:0 0 6px;">📚 Mes séries</h2>
     <input type="search" id="series-recherche" placeholder="🔍 Rechercher une série, un auteur, un titre…" oninput="renderSeries()" style="margin-bottom:8px;">
     <div id="series-page"></div>
-  </div>
-
-  <div id="view-bedetheque" class="card hidden">
-    <h2 style="margin:0 0 6px;">🌐 Bedetheque</h2>
-    <p class="info-note" style="margin:0 0 10px;">1. Ouvrez Bedetheque et trouvez la fiche de l'album.<br>2. Copiez son code EAN (978… ou 979…) : appui long sur le numéro, puis « Copier ».<br>3. Revenez ici et touchez « Coller l'EAN ».</p>
-    <a class="lien-btn" style="display:block;text-align:center;padding:14px;font-size:1.05em;" href="https://www.bedetheque.com/" target="_blank" rel="noopener">🌐 Ouvrir Bedetheque</a>
-    <button type="button" onclick="bdgColler()" style="margin-top:10px;width:100%;padding:14px;font-size:1.05em;">📋 Coller l'EAN</button>
-    <div style="display:flex;gap:6px;margin-top:10px;"><input type="text" id="bdg-ean" inputmode="numeric" placeholder="ou saisissez / collez l'EAN ici" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter') bdgEnvoyer(this.value)"><button type="button" style="width:auto;margin:0;" onclick="bdgEnvoyer(document.getElementById('bdg-ean').value)">OK</button></div>
-    <div id="bdg-etat" class="info-note hidden"></div>
   </div>
 
   <div id="view-envies" class="card hidden">
@@ -4274,21 +4264,38 @@
     majListeSeries();
 
 
-    // ----- Onglet Bedetheque : le site est ouvert dans le navigateur, le code EAN copié est repris ici -----
-    function bdgEnvoyer(txt) {
-      const m = /97[89]\d{10}/.exec(String(txt || '').replace(/[\s.-]/g, ''));
-      const et = document.getElementById('bdg-etat');
-      if (!m) { et.classList.remove('hidden'); et.textContent = 'Aucun code EAN (13 chiffres commençant par 978 ou 979) trouvé dans « ' + String(txt || '').slice(0, 40) + ' ».'; return; }
-      et.classList.add('hidden'); document.getElementById('bdg-ean').value = '';
-      switchTab('ajout'); ouvrirFormAjout();
-      document.getElementById('isbn').value = m[0];
-      afficherMessage('📥 Code ' + m[0] + ' repris depuis Bedetheque', '#d4edda', '#155724');
-      rechercherBD(m[0]);
+    // ----- Réception d'un partage Android (Partager → Vifiboquèthe) : l'EAN va dans « À acheter » -----
+    let partageEnAttente = null;
+    function lirePartage() {
+      try {
+        const q = new URLSearchParams(location.search);
+        if (!(q.has('text') || q.has('title') || q.has('url'))) return;
+        partageEnAttente = { text: q.get('text') || '', title: q.get('title') || '', url: q.get('url') || '' };
+        history.replaceState(null, '', location.pathname);                      // l'adresse redevient propre
+        let n = 0;
+        const t = setInterval(() => { if (traiterPartage() || ++n > 80) clearInterval(t); }, 500);
+      } catch (e) {}
     }
-    async function bdgColler() {
-      try { bdgEnvoyer(await navigator.clipboard.readText()); }
-      catch (e) { const et = document.getElementById('bdg-etat'); et.classList.remove('hidden'); et.textContent = "Le presse-papiers n'est pas accessible : collez le code dans la case ci-dessous."; document.getElementById('bdg-ean').focus(); }
+    function traiterPartage() {
+      const d = partageEnAttente; if (!d) return true;
+      if (!ACCES.verifie) return false;                                          // attend la vérification du code
+      if (!peutEcrire()) { if (!document.getElementById('code-modal').classList.contains('hidden')) return false; ouvrirCode('Entrez votre code pour ajouter ce code-barres à la liste À acheter.'); return false; }
+      partageEnAttente = null;
+      const m = /97[89]\d{10}/.exec((d.text + ' ' + d.title).replace(/[\s.-]/g, ''));
+      switchTab('envies');
+      if (m) {
+        document.getElementById('envie-code').value = m[0];
+        envieScan(m[0]);
+        afficherMessage('📥 Code ' + m[0] + ' reçu', '#d4edda', '#155724');
+      } else {
+        const txt = (d.text || d.title || '').trim();
+        if (txt) document.getElementById('envie-titre').value = txt.slice(0, 120);
+        afficherMessage("Aucun code EAN trouvé dans ce qui a été partagé. Sélectionnez le numéro EAN sur la page, puis Partager.", '#fff3cd', '#856404');
+      }
+      return true;
     }
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    window.addEventListener('load', lirePartage);
     function switchTab(tab) {
       if (['ajout', 'rafale', 'pret', 'envies'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
       ongletActif = tab;
@@ -4296,10 +4303,10 @@
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById('tab-' + (tab === 'rafale' ? 'ajout' : tab)).classList.add('active');
       
-      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', bedetheque: 'view-bedetheque', envies: 'view-envies' };
+      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', envies: 'view-envies' };
       Object.keys(vues).forEach(k => document.getElementById(vues[k]).classList.toggle('hidden', tab !== k));
       { const v = document.getElementById(vues[tab]); if (v) { v.classList.remove('vue-entree'); void v.offsetWidth; v.classList.add('vue-entree'); } }
-      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series' || tab === 'bedetheque');
+      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series');
       document.getElementById('status').style.display = 'none';
       afficherIndexAz();
 
