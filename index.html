@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v56</title>
+  <title>Gestion Stock BD & Bibliothèque — v57</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -647,6 +647,7 @@
     .bdg-barre { display: flex; gap: 6px; } .bdg-barre input { flex: 1; min-width: 0; } .bdg-barre button { width: auto; padding: 8px 12px; margin: 0; }
     #bdg-cadre { width: 100%; height: 62vh; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
     .tab span:last-child { white-space: nowrap; }
+    #tab-biblio { display: none; }
 </style>
 </head>
 <body>
@@ -4290,8 +4291,14 @@
           document.getElementById('bdg-adresse').value = res.url || url;
           if (!sansHisto) bdgHisto.push(res.url || url);
           et.classList.add('hidden');
-        } else et.textContent = res && res.status === 'refuse' ? 'Code manquant ou invalide.' : ((res && res.message) || 'Le script Google doit être mis à jour (v9).');
-      } catch (e) { et.textContent = 'Pas de réponse du script Google.'; }
+        } else bdgErreur(url, res && res.status === 'refuse' ? 'Code manquant ou invalide.' : ((res && res.message) || (res && res.status ? 'Réponse inattendue (' + res.status + ')' : 'Le script Google doit être mis à jour (v9).')));
+      } catch (e) { bdgErreur(url, 'Pas de réponse du script Google (délai dépassé).'); }
+    }
+    function bdgErreur(url, msg) {
+      const et = document.getElementById('bdg-etat'); et.classList.remove('hidden');
+      let aide = '';
+      if (/autori|permission|UrlFetchApp|external/i.test(msg)) aide = '<br>Dans Apps Script : exécutez une fois une fonction (ex. proxyBedetheque_) pour accepter l\'autorisation « se connecter à un service externe », puis redéployez.';
+      et.innerHTML = '❌ ' + echapperHtml(msg) + aide + '<br><a href="' + echapperHtml(url) + '" target="_blank" rel="noopener">Ouvrir Bedetheque dans le navigateur</a>';
     }
     function bdgAller() {
       let u = document.getElementById('bdg-adresse').value.trim() || BDG_ACCUEIL;
