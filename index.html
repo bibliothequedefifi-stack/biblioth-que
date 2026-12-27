@@ -6,8 +6,9 @@
   <meta name="theme-color" content="#25344f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v59</title>
+  <title>Gestion Stock BD & Bibliothèque — v61</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -632,7 +633,7 @@
     #view-series .ser-corps { padding: 2px 12px 12px; }
     #view-series .ser-bloc[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 
-    #ticket-modal, #envie-modal, #code-modal { z-index: 3000; }
+    #ticket-modal, #envie-modal, #code-modal, #plan-modal { z-index: 3000; }
     body.ro .ecriture { display: none !important; }
     body.ro .ser-case.manque { pointer-events: none; }
     .ticket-bloc { margin: 10px 0; padding: 10px 12px; border: 2px solid #16a085; border-radius: 12px; background: color-mix(in srgb, #16a085 10%, var(--surface2)); }
@@ -648,6 +649,7 @@
     .ser-case.manque.enlist::after { content: '🛒'; font-size: .6em; margin-left: 2px; }
     .tab span:last-child { white-space: nowrap; }
     #tab-biblio { display: none; }
+    .zone-plan-btn { margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -656,6 +658,17 @@
   <div id="reader"></div>
 
   <button type="button" id="badge-acces" class="lecture" onclick="ouvrirCode()" title="Code d'accès">🔒</button>
+  <div id="plan-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerPlanZone()">
+    <div class="bd-modal-box" style="max-width:700px;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" id="plan-retour" class="hidden" onclick="planRetour()" style="width:auto;margin:0;padding:6px 12px;background:#95a5a6;">◀ Colonnes</button>
+        <h3 id="plan-titre" style="margin:0;flex:1;"></h3>
+        <button type="button" onclick="fermerPlanZone()" style="width:auto;margin:0;padding:6px 12px;background:#95a5a6;">✕</button>
+      </div>
+      <div id="plan-zone-svg" style="margin-top:8px;border:1px solid #ddd;border-radius:8px;overflow:hidden;"></div>
+    </div>
+  </div>
+
   <div id="ticket-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerTicket()">
     <div class="bd-modal-box" style="max-width:640px;">
       <h3 style="margin:0 0 6px;">🧾 Ticket de caisse</h3>
@@ -1460,6 +1473,8 @@
       sel.parentNode.insertBefore(boite, sel);
       let aide = null;
       if (avecAide) { aide = document.createElement('div'); aide.className = 'zone-hint'; sel.parentNode.insertBefore(aide, sel); }
+      const bp = document.createElement('button'); bp.type = 'button'; bp.className = 'btn-secondaire zone-plan-btn'; bp.textContent = '🗺️ Choisir sur le plan';
+      bp.onclick = () => ouvrirPlanZone(id); sel.parentNode.insertBefore(bp, sel);
       sel.classList.add('hidden');
       const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
       const decoupe = z => { const m = z.match(/^([A-Z])(.*)$/); return m ? [m[1], m[2]] : ['', z]; };
@@ -1489,6 +1504,47 @@
       Object.defineProperty(sel, 'value', { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); }, configurable: true });
       sync();
     }
+    // ----- Choisir la zone en touchant le plan -----
+    let planCible = null, planVue = 'all';
+    function ouvrirPlanZone(id) {
+      planCible = id; planVue = 'all';
+      const svg = document.getElementById('biblio-svg').cloneNode(true);
+      svg.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+      svg.removeAttribute('id'); svg.classList.remove('overview'); svg.classList.add('full');
+      svg.querySelectorAll('.mod-overlay,.mod-letter,.mod-count').forEach(e => e.remove());
+      svg.setAttribute('viewBox', VB_ALL.join(' '));
+      const cur = document.getElementById(id).value;
+      svg.querySelectorAll('.cell').forEach(c => {
+        c.removeAttribute('onclick'); c.classList.remove('selected', 'blinking');
+        if (c.dataset.zone === cur) c.classList.add('selected');
+        c.addEventListener('click', () => planToucher(c, svg));
+      });
+      svg._vb = VB_ALL;
+      document.getElementById('plan-zone-svg').replaceChildren(svg);
+      planTitre();
+      document.getElementById('plan-modal').classList.remove('hidden');
+    }
+    function planTitre() {
+      document.getElementById('plan-titre').textContent = planVue === 'all' ? 'Touchez la colonne' : 'Colonne ' + planVue + ' : touchez la zone';
+      document.getElementById('plan-retour').classList.toggle('hidden', planVue === 'all');
+    }
+    function planToucher(c, svg) {
+      if (planVue === 'all') {
+        const m = c.dataset.module, b = MODULE_BOX[m], pad = 12;
+        planVue = m; svg.setAttribute('viewBox', [b.x - pad, 0, b.w + 2 * pad, b.h + pad].join(' ')); planTitre(); return;
+      }
+      const z = c.dataset.zone, sel = document.getElementById(planCible);
+      sel.value = z; sel.dispatchEvent(new Event('change'));
+      if (planCible === 'zone-ajout') { try { localStorage.setItem('bd_derniere_zone', z); } catch (e) {} }
+      fermerPlanZone();
+      afficherMessage('📍 Zone ' + z + ' choisie', '#d4edda', '#155724');
+    }
+    function planRetour() {
+      const svg = document.querySelector('#plan-zone-svg svg'); if (!svg) return;
+      planVue = 'all'; svg.setAttribute('viewBox', VB_ALL.join(' ')); planTitre();
+    }
+    function fermerPlanZone() { document.getElementById('plan-modal').classList.add('hidden'); }
+
     creerSelecteurZone('zone-ajout', true);
     creerSelecteurZone('edit-zone', false);
 
@@ -3762,6 +3818,7 @@
       }).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
     }
     let seriesFiltre = 'toutes', seriesFocus = '';
+    const seriesOuvertes = new Set();            // séries dépliées : restent ouvertes après chaque mise à jour
     function ouvrirSeries(cle) {
       seriesFocus = cle || ''; seriesFiltre = 'toutes';
       document.getElementById('series-modal').classList.add('hidden'); switchTab('series'); return;
@@ -3796,7 +3853,7 @@
           else cases += `<button type="button" class="ser-case manque ${envieExiste({ titre: g.nom + ' — Tome ' + n, serie: g.nom, tome: n }) ? 'enlist' : ''}" onclick="serieEnvie('${g.cle}',${n})" aria-label="Tome ${n} manquant">${n}</button>`;
         }
         const sansNum = g.items.filter(i => i.num == null).length;
-        const ouvert = seriesFocus === g.cle ? ' open' : '';
+        const ouvert = (seriesFocus === g.cle || seriesOuvertes.has(g.cle)) ? ' open' : '';
         h += `<details class="ser-bloc" id="ser-${g.cle.replace(/ /g, '_')}"${ouvert}><summary>` +
           `<div class="ser-ligne"><span class="n">${echapperHtml(g.nom)}</span><span class="c">${g.total ? `${poss}/${g.total}${complet ? ' ✔' : ''}` : g.items.length + ' art.'}</span></div>` +
           (g.total ? `<div class="jauge"><i style="width:${pct}%;background:${complet ? 'var(--green)' : tc}"></i></div>` : `<div class="jauge sans"></div><div class="ser-sans">Nombre d'articles de la série à renseigner</div>`) +
@@ -3808,6 +3865,10 @@
         h += `<div class="ser-manq ecriture"><button type="button" onclick="serieTotal('${g.cle}')">✏️ ${g.total ? 'Modifier' : 'Indiquer'} le nombre d'articles</button></div></div></details>`;
       });
       box.innerHTML = h;
+      document.querySelectorAll('#series-page details.ser-bloc').forEach(d => {
+        const cle = (d.id || '').replace(/^ser-/, '').replace(/_/g, ' ');
+        d.addEventListener('toggle', () => { const g2 = gs.find(x => x.cle.replace(/ /g, '_') === d.id.slice(4)); if (!g2) return; if (d.open) seriesOuvertes.add(g2.cle); else seriesOuvertes.delete(g2.cle); });
+      });
       if (seriesFocus) { const e = document.getElementById('ser-' + seriesFocus.replace(/ /g, '_')); if (e) setTimeout(() => e.scrollIntoView({ block: 'start' }), 50); seriesFocus = ''; }
     }
     // Sépare nom et n° de tome pour les anciennes fiches (par paquets, un seul aller-retour par paquet)
