@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v53</title>
+  <title>Gestion Stock BD & Bibliothèque — v54</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -612,6 +612,23 @@
     .accueil-plan .photo-col:nth-child(3) { animation-delay: 2.1s; } .accueil-plan .photo-col:nth-child(4) { animation-delay: 2.4s; } .accueil-plan .photo-col:nth-child(5) { animation-delay: 2.7s; }
     @keyframes vagueCol { 0%, 22%, 100% { background-color: transparent; } 8% { background-color: rgba(52, 196, 122, .30); } }
     @media (prefers-reduced-motion: reduce) { .accueil-hero .yeux::before, .accueil-plan .photo-col { animation: none; } .ripple { display: none; } }
+
+    /* v54 : champs série (nom + n° + total) et onglet Séries avec jauges */
+    .serie-details { display: flex; gap: 10px; margin-top: 6px; } .serie-details > div { flex: 1; } .serie-details label { margin-top: 0; font-size: 0.82em; }
+    .serie-details input { width: 100%; }
+    .tab { font-size: .62em; } .tab .ti { font-size: 1.5em; }
+    #view-series .ser-bloc { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; background: var(--surface); padding: 0; overflow: hidden; }
+    #view-series .ser-bloc > summary { list-style: none; cursor: pointer; padding: 10px 12px; }
+    #view-series .ser-bloc > summary::-webkit-details-marker { display: none; }
+    #view-series .ser-ligne { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+    #view-series .ser-ligne .n { font-weight: 700; color: var(--text); }
+    #view-series .ser-ligne .c { font-weight: 700; font-size: 0.9em; color: var(--muted); white-space: nowrap; }
+    .jauge { height: 12px; border-radius: 8px; background: var(--border); overflow: hidden; }
+    .jauge i { display: block; height: 100%; border-radius: 8px; transition: width .6s ease; }
+    .jauge.sans { background: repeating-linear-gradient(135deg, var(--border) 0 8px, transparent 8px 16px); }
+    .ser-sans { font-size: 0.75em; color: var(--muted); margin-top: 3px; }
+    #view-series .ser-corps { padding: 2px 12px 12px; }
+    #view-series .ser-bloc[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -640,7 +657,8 @@
     <button class="tab active" id="tab-ajout" onclick="switchTab('ajout')"><span class="ti">➕</span><span>Ajouter</span></button>
     <button class="tab" id="tab-pret" onclick="switchTab('pret')"><span class="ti">🔄</span><span>Prêts</span></button>
     <button class="tab" id="tab-stock" onclick="switchTab('stock')"><span class="ti">📖</span><span>Mon stock</span></button>
-    <button class="tab" id="tab-biblio" onclick="switchTab('biblio')"><span class="ti">🗄️</span><span>Bibliothèque</span></button>
+    <button class="tab" id="tab-biblio" onclick="switchTab('biblio')"><span class="ti">🗄️</span><span>Biblio</span></button>
+    <button class="tab" id="tab-series" onclick="switchTab('series')"><span class="ti">📚</span><span>Séries</span></button>
     <button class="tab" id="tab-envies" onclick="switchTab('envies')"><span class="ti">🛒</span><span>À acheter</span></button>
   </div>
 
@@ -705,8 +723,8 @@
       <label id="lbl-editeur">Éditeur</label>
       <input type="text" id="editeur" placeholder="Ex: Dupuis, Dargaud...">
 
-      <label id="lbl-serie">N° de Série / Tome (Saisie manuelle)</label>
-      <input type="text" id="serie" placeholder="Ex: Tome 4 - Astérix" list="series-connues" onfocus="majListeSeries()" oninput="majIndiceSerie()">
+      <label id="lbl-serie">Série</label>
+      <div id="serie-champs"></div>
       <div id="serie-hint" class="info-note" style="margin:2px 0 0;"></div>
     </details>
 
@@ -1165,6 +1183,11 @@
   </div>
 
   <!-- À ACHETER -->
+  <div id="view-series" class="card hidden">
+    <h2 style="margin:0 0 6px;">📚 Mes séries</h2>
+    <div id="series-page"></div>
+  </div>
+
   <div id="view-envies" class="card hidden">
     <h3 style="margin:0 0 4px;">🛒 À acheter</h3>
     <p class="info-note" style="margin:0 0 8px;">En magasin, scannez un code-barres : l'appli dit si vous l'avez déjà.</p>
@@ -1255,7 +1278,7 @@
       <label>Titre</label><input type="text" id="edit-titre">
       <label id="lbl-edit-auteur">Auteur(s) / Artiste</label><input type="text" id="edit-auteur">
       <label id="lbl-edit-editeur">Éditeur</label><input type="text" id="edit-editeur">
-      <label id="lbl-edit-serie">Série / Tome</label><input type="text" id="edit-serie">
+      <label id="lbl-edit-serie">Série</label><div id="edit-serie-champs"></div>
       <label>Zone dans la bibliothèque</label><select id="edit-zone"></select>
       <label>Commentaire</label><input type="text" id="edit-commentaire">
       <label>Commentaire 2</label><input type="text" id="edit-commentaire2">
@@ -1310,6 +1333,8 @@
         document.getElementById(lab).textContent = l[k * 2];
         document.getElementById(inp).placeholder = l[k * 2 + 1];
       });
+      { const p = prefixe === 'ajout' ? '' : 'edit-'; document.getElementById(p + 'serie').placeholder = 'Nom de la nouvelle série';
+        const lb = document.getElementById(p === '' ? 'lbl-serie' : 'lbl-edit-serie'); lb.textContent = l[4].replace(/ ?\/ ?(Tome|Édition|Pressage)$/, '').replace('Série / Tome', 'Série'); }
     }
     function setTypeAjout(v) {
       const sel = document.getElementById('type-ajout');
@@ -1688,7 +1713,7 @@
               ${imgTag}
               <div>
                 <div style="font-weight:bold; color:#2c3e50;">${bd.titre}</div>
-                <div style="font-size:0.8em; color:#666;">${bd.serie ? bd.serie + ' • ' : ''}${bd.auteur || ''}</div>
+                <div style="font-size:0.8em; color:#666;">${libelleSerie(bd) ? echapperHtml(libelleSerie(bd)) + ' • ' : ''}${bd.auteur || ''}</div>
               </div>
             </div>
             <div style="display:flex; align-items:center;">${statutBadge}<span class="mini-bd-edit">✏️</span></div>
@@ -1717,7 +1742,7 @@
       document.getElementById('edit-titre').value = bd.titre || '';
       document.getElementById('edit-auteur').value = bd.auteur || '';
       document.getElementById('edit-editeur').value = bd.editeur || '';
-      document.getElementById('edit-serie').value = bd.serie || '';
+      { majListeSeries(); const i = infoSerie(bd); definirSerieForm('edit-', i ? i.nom : '', i ? i.num : null); }
       document.getElementById('edit-commentaire').value = bd.commentaire || '';
       document.getElementById('edit-commentaire2').value = bd.commentaire2 || '';
       document.getElementById('edit-commentaire3').value = bd.commentaire3 || '';
@@ -1796,7 +1821,7 @@
     // Onglet Ajouter v47 : on commence par un choix (scanner / photo / à la main), le formulaire s'ouvre dès qu'il y a un code ou un titre
     // =========================================================================
     let ajoutManuel = false;
-    function ouvrirFormAjout() { ajoutManuel = true; majCorpsAjout(); setTimeout(() => { try { document.getElementById('isbn').focus(); } catch (e) {} }, 60); }
+    function ouvrirFormAjout() { majListeSeries(); chargerTotauxSerie().then(ok => { if (ok) majListeSeries(); }); ajoutManuel = true; majCorpsAjout(); setTimeout(() => { try { document.getElementById('isbn').focus(); } catch (e) {} }, 60); }
     function majCorpsAjout() {
       const v = id => (document.getElementById(id) || {}).value || '';
       const ouvert = ajoutManuel || !!v('isbn').trim() || !!v('titre').trim() || !!v('auteur').trim();
@@ -1804,6 +1829,7 @@
       if (!corps) return;
       const etaitCache = corps.classList.contains('hidden');
       corps.classList.toggle('hidden', !ouvert); entree.classList.toggle('hidden', ouvert);
+      if (ouvert && etaitCache) majListeSeries();
       if (ouvert && etaitCache && !v('type-ajout')) {                       // dernier type utilisé présélectionné
         let t = ''; try { t = localStorage.getItem('bd_dernier_type') || ''; } catch (e) {}
         if (TYPES.includes(t)) setTypeAjout(t);
@@ -1955,7 +1981,8 @@
         titre: document.getElementById('edit-titre').value.trim(),
         auteur: document.getElementById('edit-auteur').value.trim(),
         editeur: document.getElementById('edit-editeur').value.trim(),
-        serie: document.getElementById('edit-serie').value.trim(),
+        serie: lireSerieForm('edit-').nom,
+        tome: lireSerieForm('edit-').tome,
         commentaire: document.getElementById('edit-commentaire').value.trim(),
         commentaire2: document.getElementById('edit-commentaire2').value.trim(),
         commentaire3: document.getElementById('edit-commentaire3').value.trim(),
@@ -1963,6 +1990,7 @@
         zone: document.getElementById('edit-zone').value
       };
       if (!nv.titre) { alert("Le titre ne peut pas être vide."); return; }
+      const totalEdit = lireSerieForm('edit-').total;
       const btn = document.getElementById('btn-edit-save');
       btn.disabled = true; btn.textContent = '⏳...';
       try {
@@ -1970,6 +1998,8 @@
         const err = verifierReponse(res);
         if (err) { afficherMessage("❌ " + err, "#f8d7da", "#721c24"); btn.disabled = false; btn.textContent = '💾 Enregistrer'; return; }
         Object.assign(bd, nv);
+        if (nv.serie && totalEdit) enregistrerTotalSerie(nv.serie, totalEdit);
+        majListeSeries();
         fermerEditionBD();
         afficherMessage("✅ Fiche modifiée sur Google Sheets !", "#d4edda", "#155724");
         rafraichirApresEdition(nv.zone || ancienneZone);
@@ -2364,8 +2394,8 @@
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
       appliquerMiniature(r.img);
-      const sr = serieDepuisResultat(r), champSerie = document.getElementById('serie');
-      if (sr && !champSerie.value.trim()) { champSerie.value = sr; serieAuto = sr; majIndiceSerie(); }
+      const sr = serieDepuisResultat(r);
+      if (sr && !lireSerieForm('').nom) appliquerSerieAuto(sr);
       if (r.auteur || r.editeur || sr) document.getElementById('plus-details').open = true;
       document.getElementById('resultats-titre').textContent = "";
       const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
@@ -2394,9 +2424,8 @@
         document.getElementById('auteur').value = r.auteur || "";
         document.getElementById('editeur').value = r.editeur || "";
         appliquerMiniature(r.img);
-        const champSerie = document.getElementById('serie');
-        if (serieAuto && champSerie.value === serieAuto) champSerie.value = '';
-        if (r.serie && !champSerie.value.trim()) { champSerie.value = r.serie; serieAuto = r.serie; majIndiceSerie(); } else serieAuto = '';
+        retirerSerieAuto();
+        if (r.serie && !lireSerieForm('').nom) appliquerSerieAuto(r.serie);
         if (r.auteur || r.editeur || r.serie) document.getElementById('plus-details').open = true;
         const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
         setTypeAjout(typeAuto);
@@ -2432,7 +2461,8 @@
         titre: document.getElementById('titre').value,
         auteur: document.getElementById('auteur').value,
         editeur: document.getElementById('editeur').value,
-        serie: document.getElementById('serie').value,
+        serie: lireSerieForm('').nom,
+        tome: lireSerieForm('').tome,
         couverture: document.getElementById('couverture-url').value,
         commentaire: document.getElementById('commentaire-ajout').value,
         commentaire2: document.getElementById('commentaire2-ajout').value,
@@ -2460,11 +2490,14 @@
         return;
       }
       const zoneConservee = payload.zone;
+      const totalSerieSaisi = lireSerieForm('').total;
       const envoiReussi = await requeteSheet(payload, "btn-ajouter", "Article ajouté à votre Google Sheet !");
       if (!envoiReussi) return;
       // l'article est ajouté tout de suite à la mémoire locale (les contrôles de doublon le voient), puis le stock est relu en silence
-      stockCache.unshift({ isbn: normCode(payload.isbn), titre: payload.titre, auteur: payload.auteur, editeur: payload.editeur, serie: payload.serie, statut: 'En stock', emprunteur: '', date: aujourdhui(),
+      stockCache.unshift({ isbn: normCode(payload.isbn), titre: payload.titre, auteur: payload.auteur, editeur: payload.editeur, serie: payload.serie, tome: payload.tome, statut: 'En stock', emprunteur: '', date: aujourdhui(),
         couverture: payload.photo || payload.couverture, commentaire: payload.commentaire, commentaire2: payload.commentaire2, commentaire3: payload.commentaire3, zone: payload.zone, type: payload.type, ticket: '' });
+      if (payload.serie && totalSerieSaisi) enregistrerTotalSerie(payload.serie, totalSerieSaisi);
+      majListeSeries();
       const aRetirer = envies.filter(e => e.id === envieAchetee || (normCode(e.isbn) && normCode(e.isbn) === normCode(payload.isbn)));
       aRetirer.forEach(e => envieSupprimer(e.id));
       viderFormulaireAjout();
@@ -2982,12 +3015,12 @@
         ? `<img class="bd-cover" src="${echapperHtml(imgUrl)}" alt="" data-ini="${echapperHtml(initialesTitre(bd.titre))}" data-ico="${ico}" data-col="${bg}" onerror="coverFallback(this)">`
         : `<div class="bd-cover-placeholder" style="background:${bg}">${ico}</div>`;
       const ligne = (k, v) => v ? `<div><span class="k">${k}</span>${v}</div>` : '';
-      const serieInfo = analyserSerie(bd.serie);
+      const serieInfo = infoSerie(bd);
       const comms = [bd.commentaire, bd.commentaire2, bd.commentaire3].map(x => (x || '').toString().trim()).filter(Boolean);
       document.getElementById('detail-box').style.setProperty('--tc', tc);
       document.getElementById('detail-box').innerHTML =
         `<div class="detail-top">${cover}<div style="min-width:0;">` +
-        (bd.serie ? `<div class="bd-serie" style="font-size:0.75em;text-transform:uppercase;letter-spacing:.04em;color:var(--blue);font-weight:700;">${echapperHtml(bd.serie)}</div>` : '') +
+        (libelleSerie(bd) ? `<div class="bd-serie" style="font-size:0.75em;text-transform:uppercase;letter-spacing:.04em;color:var(--blue);font-weight:700;">${echapperHtml(libelleSerie(bd))}</div>` : '') +
         `<h3 style="margin:2px 0 6px;color:var(--text);">${echapperHtml(bd.titre || 'Sans titre')}</h3>` +
         `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.auteur || 'Auteur inconnu')}</div>` +
         `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.editeur || 'Éditeur inconnu')}</div>` +
@@ -3164,7 +3197,7 @@
           <div class="bd-card ${estPrete ? 'prete' : ''}" style="--tc:${tc}" data-isbn="${attr(bd.isbn)}" data-zone="${attr(bd.zone)}" data-prete="${estPrete ? 1 : 0}" onclick="if (Date.now() - (window.__swipe || 0) < 500) return; ouvrirDetailCarte(this)">
             ${coverHtml}
             <div class="bd-info">
-              ${bd.serie ? `<div class="bd-serie">${bd.serie}</div>` : ''}
+              ${libelleSerie(bd) ? `<div class="bd-serie">${echapperHtml(libelleSerie(bd))}</div>` : ''}
               <div class="bd-title">${bd.titre || 'Sans titre'}</div>
               <div class="bd-meta">${bd.auteur || 'Auteur inconnu'} · ${bd.editeur || 'Éditeur inconnu'}</div>
               <div class="bd-badges">
@@ -3229,7 +3262,7 @@
     }
     // Un seul exemplaire à envoyer au script avec tous ses champs (le script réécrit la ligne)
     function champsFiche(bd, zone) {
-      return { titre: bd.titre || '', auteur: bd.auteur || '', editeur: bd.editeur || '', serie: bd.serie || '', commentaire: bd.commentaire || '',
+      return { titre: bd.titre || '', auteur: bd.auteur || '', editeur: bd.editeur || '', serie: bd.serie || '', tome: (bd.tome == null || bd.tome === '') ? undefined : bd.tome, commentaire: bd.commentaire || '',
         commentaire2: bd.commentaire2 || '', commentaire3: bd.commentaire3 || '', type: TYPES.includes(bd.type) ? bd.type : '', zone: zone };
     }
     // Envoi POST dont on essaie de lire la réponse (sinon : statut « inconnu »)
@@ -3303,10 +3336,10 @@
     async function verifierDoublon() { await assurerStock(); afficherAlerteDoublon(); }
     function viderFormulaireAjout() {
       ajoutManuel = false;
-      ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
+      ['isbn', 'titre', 'auteur', 'editeur', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
       setTypeAjout('');
       photoAjout.perso = null; photoAjout.ticket = null; envieAchetee = null;
-      doublonForce = false; serieAuto = '';
+      doublonForce = false; serieAuto = ''; definirSerieForm('', '', null);
       document.getElementById('preview-container').classList.add('hidden');
       majIndiceSerie();
       majPhotosAjout();
@@ -3584,11 +3617,19 @@
       reste = reste.replace(/^[\s,;:()\-–—.]+|[\s,;:()\-–—.]+$/g, '').replace(/\s{2,}/g, ' ');
       return { nom: reste, num, cle: normTxt(reste) };
     }
+    // v54 : nom de la série (colonne E) et n° de tome (colonne Q) sont séparés ; anciennes fiches « Tome 4 - Astérix » lues comme avant
+    function infoSerie(bd) {
+      const nom = (bd && bd.serie != null ? bd.serie : '').toString().trim(); if (!nom) return null;
+      const t = bd.tome == null ? '' : bd.tome.toString().trim();
+      if (t !== '') return { nom, num: /^\d{1,3}$/.test(t) ? +t : null, cle: normTxt(nom) };
+      return analyserSerie(nom);
+    }
+    function libelleSerie(bd) { const i = infoSerie(bd); return !i || !i.nom ? '' : (i.num != null ? `${i.nom} · tome ${i.num}` : i.nom); }
     function totauxSeries() { return lireJson('bd_series_total', {}) || {}; }
     function construireSeries() {
       const map = new Map();
       stockCache.forEach(bd => {
-        const a = analyserSerie(bd.serie); if (!a || !a.cle) return;
+        const a = infoSerie(bd); if (!a || !a.cle) return;
         if (!map.has(a.cle)) map.set(a.cle, { cle: a.cle, noms: {}, items: [], nums: new Set() });
         const g = map.get(a.cle); g.noms[a.nom] = (g.noms[a.nom] || 0) + 1; g.items.push({ bd, num: a.num }); if (a.num != null) g.nums.add(a.num);
       });
@@ -3607,24 +3648,29 @@
     let seriesFiltre = 'toutes', seriesFocus = '';
     function ouvrirSeries(cle) {
       seriesFocus = cle || ''; seriesFiltre = 'toutes';
+      document.getElementById('series-modal').classList.add('hidden'); switchTab('series'); return;
       document.getElementById('series-modal').classList.remove('hidden');
       renderSeries();
       chargerTotauxSerie().then(ok => { if (ok && !document.getElementById('series-modal').classList.contains('hidden')) renderSeries(); });
       if (cle) setTimeout(() => { const e = document.getElementById('ser-' + cle.replace(/ /g, '_')); if (e) e.scrollIntoView({ block: 'start' }); }, 50);
     }
-    function fermerSeries() { document.getElementById('series-modal').classList.add('hidden'); }
+    function fermerSeries() { document.getElementById('series-modal').classList.add('hidden'); }   // l'ancienne fenêtre est remplacée par l'onglet Séries
     function renderSeries() {
+      const box = document.getElementById('series-page'); if (!box) return;
       const gs = construireSeries();
       const inc = gs.filter(g => g.manquants.length);
       const liste = seriesFiltre === 'incompletes' ? inc : gs;
-      let h = `<h3 style="margin:0 0 4px;color:var(--text);">📚 Séries</h3><div class="ser-tools">` +
+      const anciennes = stockCache.filter(b => b.serie && (b.tome == null || b.tome === '')).length;
+      let h = `<div class="ser-tools">` +
         `<button type="button" class="${seriesFiltre === 'toutes' ? 'on' : ''}" onclick="seriesFiltre='toutes';renderSeries()">Toutes (${gs.length})</button>` +
-        `<button type="button" class="${seriesFiltre === 'incompletes' ? 'on' : ''}" onclick="seriesFiltre='incompletes';renderSeries()">Incomplètes (${inc.length})</button></div>` +
-        `<p class="info-note" style="margin:0 0 6px;">Les tomes sont lus dans le champ « Série » (ex. « Tome 4 - Astérix »). Touchez une case vide pour l'ajouter à votre liste À acheter.</p>`;
+        `<button type="button" class="${seriesFiltre === 'incompletes' ? 'on' : ''}" onclick="seriesFiltre='incompletes';renderSeries()">Incomplètes (${inc.length})</button>` +
+        `<button type="button" onclick="ouvrirPdf('series')">📄 PDF</button></div>` +
+        `<p class="info-note" style="margin:0 0 8px;">Le nom de la série, le n° de tome et le nombre d'articles se saisissent dans la fiche de l'article. Touchez une série pour voir ses tomes.</p>`;
+      if (anciennes) h += `<div class="info-note" style="margin:0 0 8px;background:#fff6e0;">🧹 ${anciennes} fiche${anciennes > 1 ? 's' : ''} ancienne${anciennes > 1 ? 's' : ''} ont encore nom et numéro dans le même champ. <button type="button" onclick="migrerSeries()" style="margin-left:6px;">Séparer automatiquement</button></div>`;
       if (!liste.length) h += '<p class="info-note">Aucune série à afficher.</p>';
       liste.forEach(g => {
         const tc = TYPE_COULEURS[g.type] || 'var(--green)';
-        const poss = g.nums.size;
+        const poss = g.nums.size, complet = g.total && !g.manquants.length, pct = g.total ? Math.min(100, Math.round(100 * poss / g.total)) : 0;
         let cases = '';
         for (let n = 1; n <= g.total; n++) {
           const it = g.items.filter(i => i.num === n);
@@ -3632,15 +3678,37 @@
           else cases += `<button type="button" class="ser-case manque ${envieExiste({ titre: g.nom + ' — Tome ' + n }) ? 'enlist' : ''}" onclick="serieEnvie('${g.cle}',${n})" aria-label="Tome ${n} manquant">${n}</button>`;
         }
         const sansNum = g.items.filter(i => i.num == null).length;
-        h += `<div class="ser-bloc" id="ser-${g.cle.replace(/ /g, '_')}"><div class="ser-tete"><span class="n">${echapperHtml(g.nom)}</span><span class="c">${g.total ? `${poss}/${g.total}` : g.items.length + ' art.'} <button type="button" class="mini-btn" style="padding:3px 7px;" onclick="serieTotal('${g.cle}')" title="Nombre total de tomes">✏️</button></span></div>`;
+        const ouvert = seriesFocus === g.cle ? ' open' : '';
+        h += `<details class="ser-bloc" id="ser-${g.cle.replace(/ /g, '_')}"${ouvert}><summary>` +
+          `<div class="ser-ligne"><span class="n">${echapperHtml(g.nom)}</span><span class="c">${g.total ? `${poss}/${g.total}${complet ? ' ✔' : ''}` : g.items.length + ' art.'}</span></div>` +
+          (g.total ? `<div class="jauge"><i style="width:${pct}%;background:${complet ? 'var(--green)' : tc}"></i></div>` : `<div class="jauge sans"></div><div class="ser-sans">Nombre d'articles de la série à renseigner</div>`) +
+          `</summary><div class="ser-corps">`;
         if (g.total) h += `<div class="ser-cases">${cases}</div>`;
         if (sansNum) h += `<div class="ser-manq">${sansNum} article${sansNum > 1 ? 's' : ''} sans numéro de tome</div>`;
         if (g.manquants.length) h += `<div class="ser-manq">Manque : ${g.manquants.join(', ')} <button type="button" onclick="serieToutEnvie('${g.cle}')">🛒 Tout ajouter à ma liste</button></div>`;
-        else if (g.total) h += `<div class="ser-manq" style="color:var(--green);font-weight:700;">✔ Série complète${totauxSeries()[g.cle] ? '' : ' (jusqu\'au tome ' + g.total + ')'}</div>`;
-        h += '</div>';
+        else if (complet) h += `<div class="ser-manq" style="color:var(--green);font-weight:700;">✔ Série complète</div>`;
+        h += `<div class="ser-manq"><button type="button" onclick="serieTotal('${g.cle}')">✏️ ${g.total ? 'Modifier' : 'Indiquer'} le nombre d'articles</button></div></div></details>`;
       });
-      h += `<div class="bd-modal-btns"><button style="background:#2980b9;" onclick="ouvrirPdf('series')">📄 PDF</button><button style="background:#7f8c8d;" onclick="fermerSeries()">Fermer</button></div>`;
-      document.getElementById('series-box').innerHTML = h;
+      box.innerHTML = h;
+      if (seriesFocus) { const e = document.getElementById('ser-' + seriesFocus.replace(/ /g, '_')); if (e) setTimeout(() => e.scrollIntoView({ block: 'start' }), 50); seriesFocus = ''; }
+    }
+    // Sépare nom et n° de tome pour les anciennes fiches (par paquets, un seul aller-retour par paquet)
+    async function migrerSeries() {
+      if (!garde()) return;
+      const anc = stockCache.filter(b => b.serie && (b.tome == null || b.tome === ''));
+      if (!anc.length || !confirm(`Séparer le nom de série et le n° de tome pour ${anc.length} fiche(s) ?`)) return;
+      const noms = {}; construireSeries().forEach(g => { noms[g.cle] = g.nom; });
+      const items = anc.map(b => { const a = analyserSerie(b.serie); return { b, nom: a && a.cle ? (noms[a.cle] || a.nom) : b.serie, tome: a && a.num != null ? String(a.num) : '-' }; });
+      let faits = 0;
+      for (let k = 0; k < items.length; k += 12) {
+        const lot = items.slice(k, k + 12);
+        const res = await envoyerAuSheet({ action: 'series_migrer', lignes: lot.map(x => ({ i: x.b.isbn, z: x.b.zone || '', s: x.nom, t: x.tome })) });
+        if (!res || res.status !== 'succes') { afficherMessage('❌ ' + (verifierReponse(res) || 'Le script Google doit être mis à jour (v7) pour cette opération.'), '#f8d7da', '#721c24'); break; }
+        lot.forEach(x => { x.b.serie = x.nom; x.b.tome = x.tome; }); faits += lot.length;
+        afficherMessage(`⏳ ${faits}/${items.length} fiches séparées…`, '#fff3cd', '#856404');
+      }
+      if (faits === items.length) afficherMessage(`✅ ${faits} fiche(s) mises à jour`, '#d4edda', '#155724');
+      majListeSeries(); renderSeries();
     }
     function serieOuvrir(cle, n) {
       const g = construireSeries().find(x => x.cle === cle); if (!g) return;
@@ -3738,7 +3806,7 @@
       const titre = { catalogue: 'Catalogue de la bibliothèque', prete: 'Articles prêtés', a_ranger: 'Articles à ranger' }[c];
       return { titre, resume: `${l.length} article(s) · ${Object.entries(parType).map(([k, v]) => `${k} ${v}`).join(' · ')} · ${date}`,
         colonnes: ['Titre', 'Auteur / Artiste', 'Type', 'Série', 'Zone', 'Statut', 'Ticket'],
-        lignes: l.map(b => [b.titre, b.auteur, b.type, b.serie, b.zone, b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock', lienSur(b.ticket) ? 'oui' : '']) };
+        lignes: l.map(b => [b.titre, b.auteur, b.type, libelleSerie(b), b.zone, b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock', lienSur(b.ticket) ? 'oui' : '']) };
     }
     function chargerScript(src) {
       return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Impossible de télécharger le module de lecture de texte (connexion internet nécessaire la première fois).')); document.head.appendChild(s); });
@@ -3834,10 +3902,14 @@
 
     // ---------- Indication « série / tome » sous le champ Série ----------
     function majIndiceSerie() {
-      const v = document.getElementById('serie').value, a = analyserSerie(v), h = document.getElementById('serie-hint');
-      if (!v.trim()) h.textContent = '';
-      else if (!a || !a.cle) h.textContent = '↳ Ajoutez aussi le nom de la série (ex. « Tome 4 - Astérix »).';
-      else h.textContent = a.num != null ? `↳ Série « ${a.nom} », tome ${a.num}` : `↳ Série « ${a.nom} » (sans numéro de tome)`;
+      const f = lireSerieForm(''), h = document.getElementById('serie-hint');
+      if (!f.nom) { h.textContent = ''; return; }
+      const g = construireSeries().find(x => x.cle === normTxt(f.nom)), poss = g ? g.nums.size : 0, num = /^\d+$/.test(f.tome) ? +f.tome : null;
+      let t = `↳ « ${f.nom} »` + (num != null ? ` · tome ${num}` : ' · sans numéro');
+      if (f.total) t += ` · ${poss} possédé${poss > 1 ? 's' : ''} sur ${f.total}` + (num != null && num > f.total ? ' ⚠️ le tome dépasse le total' : '');
+      else t += ' · indiquez le nombre d\'articles pour voir les tomes manquants';
+      if (num != null && g && g.nums.has(num)) t += ' ⚠️ ce tome est déjà dans votre collection';
+      h.textContent = t;
     }
 
     // ---------- Reconnaissance depuis une photo ----------
@@ -3997,13 +4069,81 @@
       return '';
     }
     let serieAuto = '';
-    function majListeSeries() {
-      let dl = document.getElementById('series-connues');
-      if (!dl) { dl = document.createElement('datalist'); dl.id = 'series-connues'; document.body.appendChild(dl); }
-      try {
-        dl.innerHTML = construireSeries().map(g => { const mx = Math.max(0, ...g.nums); return `<option value="${echapperHtml(g.nums.size ? `Tome ${mx + 1} - ${g.nom}` : g.nom)}"></option>`; }).join('');
-      } catch (e) {}
+
+    // ---------- Champs « Série » : liste des noms connus, nouveau nom, n° dans la série, nombre d'articles ----------
+    function htmlChampsSerie(p) {
+      return `<select id="${p}serie-choix" onchange="choisirSerie('${p}', this.value)"></select>` +
+        `<input type="text" id="${p}serie" class="hidden" placeholder="Nom de la nouvelle série" oninput="serieSaisie('${p}')">` +
+        `<div id="${p}serie-details" class="serie-details hidden">` +
+        `<div><label>N° dans la série</label><input type="number" id="${p}tome" min="1" max="999" inputmode="numeric" placeholder="ex. 4" oninput="majIndiceSerie()"></div>` +
+        `<div><label>Nb d'articles de la série</label><input type="number" id="${p}serie-total" min="1" max="499" inputmode="numeric" placeholder="à saisir" oninput="majIndiceSerie()"></div></div>`;
     }
+    function nomsSeries() {
+      const m = new Map(); try { construireSeries().forEach(g => m.set(g.cle, g.nom)); } catch (e) {}
+      return [...m.values()].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+    }
+    function totalConnu(nom) { return (totauxSeries()[normTxt(nom)]) || 0; }
+    function majSelectSerie(p) {
+      const sel = document.getElementById(p + 'serie-choix'); if (!sel) return;
+      const val = sel.value;
+      sel.innerHTML = '<option value="">— Non concerné —</option><option value="__nouveau">➕ Nouveau nom…</option>' +
+        nomsSeries().map(n => `<option value="${echapperHtml(n)}">${echapperHtml(n)}</option>`).join('');
+      if ([...sel.options].some(o => o.value === val)) sel.value = val;
+    }
+    function majListeSeries() { majSelectSerie(''); majSelectSerie('edit-'); }
+    function choisirSerie(p, v) {
+      const nom = document.getElementById(p + 'serie'), det = document.getElementById(p + 'serie-details'), tome = document.getElementById(p + 'tome'), tot = document.getElementById(p + 'serie-total');
+      if (v === '') { nom.value = ''; nom.classList.add('hidden'); det.classList.add('hidden'); tome.value = ''; tot.value = ''; }
+      else if (v === '__nouveau') { nom.value = ''; nom.classList.remove('hidden'); det.classList.remove('hidden'); tot.value = ''; setTimeout(() => nom.focus(), 30); }
+      else {
+        nom.value = v; nom.classList.add('hidden'); det.classList.remove('hidden'); tot.value = totalConnu(v) || '';
+        if (!tome.value) { const g = construireSeries().find(x => x.cle === normTxt(v)); if (g && g.nums.size) tome.value = Math.max(...g.nums) + 1; }   // proposition : tome suivant
+      }
+      majIndiceSerie();
+    }
+    function serieSaisie(p) {
+      const v = document.getElementById(p + 'serie').value, tot = document.getElementById(p + 'serie-total'), t = totalConnu(v);
+      if (t && !tot.value) tot.value = t;
+      majIndiceSerie();
+    }
+    function definirSerieForm(p, nom, num, total) {
+      majSelectSerie(p);
+      const sel = document.getElementById(p + 'serie-choix'); nom = (nom || '').trim();
+      if (!nom) { sel.value = ''; choisirSerie(p, ''); return; }
+      const ex = [...sel.options].find(o => o.value && o.value !== '__nouveau' && normTxt(o.value) === normTxt(nom));
+      if (ex) { sel.value = ex.value; choisirSerie(p, ex.value); }
+      else { sel.value = '__nouveau'; choisirSerie(p, '__nouveau'); document.getElementById(p + 'serie').value = nom; }
+      document.getElementById(p + 'tome').value = num != null && num !== '' ? num : '';
+      document.getElementById(p + 'serie-total').value = total || totalConnu(nom) || '';
+      majIndiceSerie();
+    }
+    function lireSerieForm(p) {
+      const nom = document.getElementById(p + 'serie').value.trim();
+      return { nom, tome: nom ? (document.getElementById(p + 'tome').value.trim() || '-') : '', total: nom ? (parseInt(document.getElementById(p + 'serie-total').value, 10) || 0) : 0 };
+    }
+    // Enregistre le nombre d'articles d'une série (sans fenêtre de saisie)
+    async function enregistrerTotalSerie(nom, total) {
+      const cle = normTxt(nom); if (!cle) return;
+      const t = totauxSeries(); if ((t[cle] || 0) === total) return;
+      if (total) t[cle] = total; else delete t[cle];
+      ecrireJson('bd_series_total', t);
+      const a = lireJson('bd_series_total_attente', {}) || {}; a[cle] = { nom, total }; ecrireJson('bd_series_total_attente', a);
+      await envoyerTotalSerie(cle, nom, total);
+    }
+    // Pré-remplissage automatique depuis une base en ligne (« Tome 4 - Astérix » → nom + n°)
+    function appliquerSerieAuto(texte) {
+      const a = analyserSerie(texte); if (!a || !a.nom) return;
+      const nom = harmoniserSerie(a.nom);
+      definirSerieForm('', nom, a.num); serieAuto = nom + '|' + (a.num == null ? '' : a.num);
+    }
+    function retirerSerieAuto() {
+      const f = lireSerieForm('');
+      if (serieAuto && serieAuto === f.nom + '|' + (f.tome === '-' ? '' : f.tome)) definirSerieForm('', '', null);
+      serieAuto = '';
+    }
+    document.getElementById('serie-champs').innerHTML = htmlChampsSerie('');
+    document.getElementById('edit-serie-champs').innerHTML = htmlChampsSerie('edit-');
+    majListeSeries();
 
     function switchTab(tab) {
       ongletActif = tab;
@@ -4011,15 +4151,16 @@
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById('tab-' + (tab === 'rafale' ? 'ajout' : tab)).classList.add('active');
       
-      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', envies: 'view-envies' };
+      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', envies: 'view-envies' };
       Object.keys(vues).forEach(k => document.getElementById(vues[k]).classList.toggle('hidden', tab !== k));
       { const v = document.getElementById(vues[tab]); if (v) { v.classList.remove('vue-entree'); void v.offsetWidth; v.classList.add('vue-entree'); } }
-      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil');
+      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series');
       document.getElementById('status').style.display = 'none';
       afficherIndexAz();
 
       if (tab === 'biblio') majBadgesModules();
       if (tab === 'envies') { chargerEnvies(); assurerStock(); }
+      if (tab === 'series') { renderSeries(); assurerStock().then(() => { if (ongletActif === 'series') renderSeries(); }); chargerTotauxSerie().then(ok => { if (ok && ongletActif === 'series') renderSeries(); }); }
       if (tab === 'rafale') { assurerStock().then(majEtatRafale); majEtatRafale(); }
       if (tab === 'accueil') {
         majAccueil();
