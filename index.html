@@ -8,7 +8,7 @@
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v61</title>
+  <title>Gestion Stock BD & Bibliothèque — v62</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -650,6 +650,7 @@
     .tab span:last-child { white-space: nowrap; }
     #tab-biblio { display: none; }
     .zone-plan-btn { margin-top: 6px; }
+    #btn-installer { border-color: #6fcf97; color: #8fe3b0; background: rgba(46,158,107,.18); }
 </style>
 </head>
 <body>
@@ -735,6 +736,7 @@
       <div id="accueil-cols"></div>
     </div>
     <p class="accueil-aide">Touchez une colonne pour l'ouvrir</p>
+    <button type="button" id="btn-installer" class="accueil-aranger hidden" onclick="installerAppli()">📲 Installer l'application</button>
     <button type="button" id="acc-aranger" class="accueil-aranger hidden" onclick="switchTab('stock'); filtrerARanger();"></button>
     </div>
   </div>
@@ -4324,6 +4326,25 @@
     document.getElementById('edit-serie-champs').innerHTML = htmlChampsSerie('edit-');
     majListeSeries();
 
+
+    // ----- Installation de l'appli (Android / Chrome) -----
+    let invitInstall = null;
+    const dejaInstallee = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    function majBoutonInstaller() {
+      const b = document.getElementById('btn-installer'); if (!b) return;
+      b.classList.toggle('hidden', dejaInstallee() || !/^https?:/.test(location.protocol));
+    }
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invitInstall = e; majBoutonInstaller(); });
+    window.addEventListener('appinstalled', () => { invitInstall = null; majBoutonInstaller(); afficherMessage('✅ Application installée', '#d4edda', '#155724'); });
+    async function installerAppli() {
+      if (invitInstall) {
+        invitInstall.prompt();
+        try { await invitInstall.userChoice; } catch (e) {}
+        invitInstall = null; return;
+      }
+      alert("Chrome ne propose pas l'installation automatique pour le moment.\n\n• Touchez ⋮ (menu de Chrome) puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».\n• Si ce choix n'existe pas : désinstallez l'ancienne icône, puis dans Chrome ⋮ → Paramètres → Paramètres des sites → Stockage → supprimez les données de ce site, rechargez la page et réessayez.");
+    }
+    window.addEventListener('load', majBoutonInstaller);
 
     // ----- Réception d'un partage Android (Partager → Vifiboquèthe) : l'EAN va dans « À acheter » -----
     let partageEnAttente = null;
