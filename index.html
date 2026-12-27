@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#25344f">
   <meta name="color-scheme" content="light dark">
-  <title>Gestion Stock BD & Bibliothèque — v55</title>
+  <title>Gestion Stock BD & Bibliothèque — v56</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 650px; margin: 0 auto; padding: 15px; background: #f4f4f9; color: #333; }
@@ -644,6 +644,9 @@
     .envie-ligne .txt { cursor: pointer; }
     .ser-case.manque.enlist { background: #fff1de; border-width: 2px; font-weight: 800; }
     .ser-case.manque.enlist::after { content: '🛒'; font-size: .6em; margin-left: 2px; }
+    .bdg-barre { display: flex; gap: 6px; } .bdg-barre input { flex: 1; min-width: 0; } .bdg-barre button { width: auto; padding: 8px 12px; margin: 0; }
+    #bdg-cadre { width: 100%; height: 62vh; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+    .tab span:last-child { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -704,6 +707,7 @@
     <button class="tab" id="tab-stock" onclick="switchTab('stock')"><span class="ti">📖</span><span>Mon stock</span></button>
     <button class="tab" id="tab-biblio" onclick="switchTab('biblio')"><span class="ti">🗄️</span><span>Biblio</span></button>
     <button class="tab" id="tab-series" onclick="switchTab('series')"><span class="ti">📚</span><span>Séries</span></button>
+    <button class="tab" id="tab-bedetheque" onclick="switchTab('bedetheque')"><span class="ti">🌐</span><span>Web BD</span></button>
     <button class="tab" id="tab-envies" onclick="switchTab('envies')"><span class="ti">🛒</span><span>À acheter</span></button>
   </div>
 
@@ -1233,6 +1237,18 @@
     <h2 style="margin:0 0 6px;">📚 Mes séries</h2>
     <input type="search" id="series-recherche" placeholder="🔍 Rechercher une série, un auteur, un titre…" oninput="renderSeries()" style="margin-bottom:8px;">
     <div id="series-page"></div>
+  </div>
+
+  <div id="view-bedetheque" class="card hidden">
+    <h2 style="margin:0 0 6px;">🌐 Bedetheque</h2>
+    <div class="bdg-barre">
+      <button type="button" onclick="bdgRetour()" aria-label="Retour">◀</button>
+      <input type="text" id="bdg-adresse" placeholder="https://www.bedetheque.com" onkeydown="if(event.key==='Enter') bdgAller()">
+      <button type="button" onclick="bdgAller()">OK</button>
+    </div>
+    <p class="info-note" style="margin:6px 0;">Ouvrez une fiche album, puis touchez ou surlignez son code EAN (978… ou 979…) : il est envoyé directement dans « Ajouter ».</p>
+    <div id="bdg-etat" class="info-note hidden"></div>
+    <iframe id="bdg-cadre" title="Bedetheque" sandbox="allow-scripts allow-forms"></iframe>
   </div>
 
   <div id="view-envies" class="card hidden">
@@ -1997,7 +2013,7 @@
     // Appel au script Google avec une vraie réponse (JSONP) : permet de savoir si ça a marché
     let cbCompteur = 0;
     function envoyerAuSheet(payload) {
-      if (payload.action === 'ticket_voir') payload = Object.assign({}, payload, { code: ACCES.code });
+      if (payload.action === 'ticket_voir' || payload.action === 'proxy_bedetheque') payload = Object.assign({}, payload, { code: ACCES.code });
       if (ECRITURES.includes(payload.action)) {
         if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return Promise.resolve({ status: 'refuse' }); }
         payload = Object.assign({}, payload, { code: ACCES.code });
@@ -4259,17 +4275,55 @@
     document.getElementById('edit-serie-champs').innerHTML = htmlChampsSerie('edit-');
     majListeSeries();
 
+
+    // ----- Onglet Bedetheque : page récupérée par le script Google, affichée dans un cadre isolé -----
+    const BDG_ACCUEIL = 'https://www.bedetheque.com/';
+    const BDG_OK = /^https?:\/\/(www\.)?bedetheque\.com(\/|$)/i;
+    let bdgHisto = [];
+    async function bdgCharger(url, sansHisto) {
+      if (!BDG_OK.test(url)) { afficherMessage('Seules les pages de bedetheque.com sont autorisées.', '#fff3cd', '#856404'); return; }
+      const et = document.getElementById('bdg-etat'); et.classList.remove('hidden'); et.innerHTML = '<span class="spinner"></span> Chargement…';
+      try {
+        const res = await envoyerAuSheet({ action: 'proxy_bedetheque', url });
+        if (res && res.status === 'succes' && res.html) {
+          document.getElementById('bdg-cadre').srcdoc = res.html;
+          document.getElementById('bdg-adresse').value = res.url || url;
+          if (!sansHisto) bdgHisto.push(res.url || url);
+          et.classList.add('hidden');
+        } else et.textContent = res && res.status === 'refuse' ? 'Code manquant ou invalide.' : ((res && res.message) || 'Le script Google doit être mis à jour (v9).');
+      } catch (e) { et.textContent = 'Pas de réponse du script Google.'; }
+    }
+    function bdgAller() {
+      let u = document.getElementById('bdg-adresse').value.trim() || BDG_ACCUEIL;
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      bdgCharger(u);
+    }
+    function bdgRetour() { if (bdgHisto.length > 1) { bdgHisto.pop(); bdgCharger(bdgHisto[bdgHisto.length - 1], true); } }
+    function bdgOuvrirOnglet() { if (!bdgHisto.length) bdgCharger(BDG_ACCUEIL); }
+    window.addEventListener('message', ev => {
+      const cadre = document.getElementById('bdg-cadre');
+      if (!cadre || ev.source !== cadre.contentWindow || !ev.data) return;     // uniquement notre cadre
+      const d = ev.data;
+      if (d.type === 'BEDETHEQUE_NAV' && typeof d.url === 'string') bdgCharger(d.url);
+      else if (d.type === 'BEDETHEQUE_EAN' && /^97[89]\d{10}$/.test(String(d.ean))) {
+        switchTab('ajout'); ouvrirFormAjout();
+        document.getElementById('isbn').value = d.ean;
+        afficherMessage('📥 Code ' + d.ean + ' repris depuis Bedetheque', '#d4edda', '#155724');
+        rechercherBD(d.ean);
+      }
+    });
     function switchTab(tab) {
-      if (['ajout', 'rafale', 'pret', 'envies'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
+      if (['ajout', 'rafale', 'pret', 'envies', 'bedetheque'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
       ongletActif = tab;
+      if (tab === 'bedetheque') setTimeout(bdgOuvrirOnglet, 0);
       setTimeout(majCorpsAjout, 0);
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById('tab-' + (tab === 'rafale' ? 'ajout' : tab)).classList.add('active');
       
-      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', envies: 'view-envies' };
+      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', bedetheque: 'view-bedetheque', envies: 'view-envies' };
       Object.keys(vues).forEach(k => document.getElementById(vues[k]).classList.toggle('hidden', tab !== k));
       { const v = document.getElementById(vues[tab]); if (v) { v.classList.remove('vue-entree'); void v.offsetWidth; v.classList.add('vue-entree'); } }
-      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series');
+      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series' || tab === 'bedetheque');
       document.getElementById('status').style.display = 'none';
       afficherIndexAz();
 
