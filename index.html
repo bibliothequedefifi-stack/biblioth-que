@@ -653,6 +653,11 @@
     #btn-installer { border-color: #6fcf97; color: #8fe3b0; background: rgba(46,158,107,.18); }
     .btn-pas-dbl { background: #7f8c8d; color: #fff; border: 0; cursor: pointer; }
     .ser-voir { background: var(--tc, #2980b9); }
+    .dbl-case { display: flex; gap: 10px; align-items: center; margin: 10px 0; padding: 10px 12px; border: 2px solid #7f8c8d; border-radius: 12px; font-weight: 600; }
+    .dbl-case.alerte { border-color: #e67e22; background: #fff3e0; color: #7a4a00; }
+    .bd-modal-box label.dbl-case { display: flex; font-size: 1em; color: inherit; margin: 10px 0; }
+    .dbl-case span { flex: 1; }
+    .dbl-case input { width: 24px; height: 24px; flex: none; margin: 0; }
 </style>
 </head>
 <body>
@@ -1978,7 +1983,7 @@
     // =========================================================================
     // CODE D'ACCÈS : sans code valide, lecture seule (le script Google refuse aussi les écritures)
     // =========================================================================
-    const ECRITURES = ['ajouter', 'commentaire', 'photo', 'modifier', 'supprimer', 'mouvement', 'envie_ajouter', 'envie_supprimer', 'envie_modifier', 'serie_total', 'series_migrer', 'doublon_ok', 'doublons_reset'];
+    const ECRITURES = ['ajouter', 'commentaire', 'photo', 'modifier', 'supprimer', 'mouvement', 'envie_ajouter', 'envie_supprimer', 'envie_modifier', 'serie_total', 'series_migrer', 'doublon_ok', 'doublon_retirer', 'doublons_reset'];
     const ACCES = { code: '', nom: '', ouvert: false, verifie: false, admin: false };
     function lireCodeStocke() {
       let c = '';
@@ -3043,6 +3048,25 @@
       stockCache.forEach(bd => cleDoublon(bd).forEach(k => cles.set(k, (cles.get(k) || 0) + 1)));
       return new Set(stockCache.filter(bd => cleDoublon(bd).some(k => cles.get(k) > 1 && !pasDoublon.has(k))));
     }
+    // Clés « doublon » d'un article partagées avec au moins un autre article du stock (écartées ou non)
+    function clesDoublonDe(bd) {
+      const cles = new Map(); stockCache.forEach(b => cleDoublon(b).forEach(k => cles.set(k, (cles.get(k) || 0) + 1)));
+      return cleDoublon(bd).filter(k => cles.get(k) > 1);
+    }
+    function caseDoublon(bd) {
+      const ks = clesDoublonDe(bd); if (!ks.length) return '';
+      const coche = ks.every(k => pasDoublon.has(k));
+      return `<label class="dbl-case ecriture${coche ? '' : ' alerte'}"><input type="checkbox" ${coche ? 'checked' : ''} onchange="basculerPasDoublon(this.checked)"> <span>${coche ? 'Ce n\'est pas un doublon (confirmé)' : '⚠️ Doublon possible : cochez si ce n\'est pas un doublon'}</span></label>`;
+    }
+    function basculerPasDoublon(coche) {
+      const bd = detailBd; if (!bd) return;
+      const ks = clesDoublonDe(bd);
+      ks.forEach(k => coche ? pasDoublon.add(k) : pasDoublon.delete(k));
+      try { localStorage.setItem('bd_pas_doublon', JSON.stringify([...pasDoublon])); } catch (e) {}
+      envoyerAuSheet({ action: coche ? 'doublon_ok' : 'doublon_retirer', cles: ks }).catch(() => {});
+      const lab = document.querySelector('.dbl-case'); if (lab) { lab.classList.toggle('alerte', !coche); lab.querySelector('span').textContent = coche ? "Ce n'est pas un doublon (confirmé)" : '⚠️ Doublon possible : cochez si ce n\'est pas un doublon'; }
+      majOptionsRangement(); filtrerStock();
+    }
     function pasUnDoublon(isbn, zone) {
       const bd = stockCache.find(b => String(b.isbn) === String(isbn) && (b.zone || '') === (zone || '')) || stockCache.find(b => String(b.isbn) === String(isbn)); if (!bd) return;
       const cles = new Map(); stockCache.forEach(b => cleDoublon(b).forEach(k => cles.set(k, (cles.get(k) || 0) + 1)));
@@ -3190,12 +3214,12 @@
         ligne('Code-barres', bd.isbn && !estCodeInterne(bd.isbn) ? echapperHtml(bd.isbn) : '<i>sans code-barres</i>') +
         comms.map((c, i) => ligne(comms.length > 1 ? `Commentaire ${i + 1}` : 'Commentaire', echapperHtml(c))).join('') +
         `</div>` +
+        caseDoublon(bd) +
         `<div class="ticket-bloc ecriture"><b>🧾 Ticket de caisse</b>` + (lienSur(bd.ticket)
           ? `<div class="tb"><button type="button" class="tk-voir" onclick="voirTicket()">👁 Voir le ticket</button><button type="button" onclick="photoExistante('ticket')">🔄 Remplacer</button></div>`
           : `<div class="tb"><span style="color:var(--muted);font-size:.9em;">Aucun ticket enregistré</span><button type="button" onclick="photoExistante('ticket')">📷 Ajouter le ticket</button></div>`) + `</div>` +
         `<div class="detail-actions">` +
         (bd.zone ? `<button style="background:#2980b9;" onclick="detailLocaliser()">📍 Localiser</button>` : `<button style="background:#95a5a6;" disabled>📍 Pas de zone</button>`) +
-        (calculerDoublons().has(bd) ? `<button class="ecriture" style="background:#7f8c8d;" onclick="pasUnDoublon('${bd.isbn}', '${(bd.zone || '').replace(/'/g, "\\'")}')">✔ Ce n'est pas un doublon</button>` : '') +
         `<button class="ecriture" style="background:#27ae60;" onclick="detailModifier(false)">✏️ Modifier</button>` +
         `<button class="large ecriture" style="background:${prete ? '#e67e22' : '#8e44ad'};" onclick="detailModifier(true)">${prete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>` +
         `<button class="ecriture" style="background:#16a085;" onclick="photoExistante('perso')">📷 ${bd.couverture ? 'Changer la photo' : 'Ma photo'}</button>` +
