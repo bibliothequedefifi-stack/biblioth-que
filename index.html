@@ -334,7 +334,7 @@
     .vue-grille .groupe-titre { grid-column: 1 / -1; }
     .vue-grille .bd-card { flex-direction: column; padding: 6px 6px 8px; align-items: stretch; gap: 6px; border-left: 1px solid var(--border); border-top: 4px solid var(--tc, var(--green)); }
     .vue-grille .bd-card .bd-cover, .vue-grille .bd-card .bd-cover-placeholder { width: 100%; height: auto; aspect-ratio: 2 / 3; }
-    .vue-grille .bd-serie, .vue-grille .bd-meta, .vue-grille .comment-box, .vue-grille .bd-zone-pill, .vue-grille .badge-type { display: none; }
+    .vue-grille .bd-serie, .vue-grille .badge-serie, .vue-grille .bd-meta, .vue-grille .comment-box, .vue-grille .bd-zone-pill, .vue-grille .badge-type { display: none; }
     .vue-grille .bd-title { font-size: 0.82em; }
     .vue-grille .card-menu-btn { top: 10px; right: 8px; width: 30px; height: 30px; font-size: 1.2em; background: rgba(0, 0, 0, 0.5); color: #fff; }
     .vue-grille .bd-card .card-menu { right: 4px; min-width: 180px; }
@@ -658,6 +658,36 @@
     .bd-modal-box label.dbl-case { display: flex; font-size: 1em; color: inherit; margin: 10px 0; }
     .dbl-case span { flex: 1; }
     .dbl-case input { width: 24px; height: 24px; flex: none; margin: 0; }
+
+    /* v67 */
+    .clic { cursor: pointer; }
+    .clic:active { filter: brightness(.9); transform: scale(.96); }
+    .badge-serie { background: color-mix(in srgb, var(--blue) 18%, var(--surface2)); color: var(--blue); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bd-zone-pill.clic { cursor: pointer; }
+    #tab-series { display: none; }
+    .toast-undo { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 2500; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 12px; background: #25344f; color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.35); animation: fadeUp .2s ease; }
+    .toast-undo.hidden { display: none; }
+    .toast-undo button { width: auto; margin: 0; padding: 6px 14px; background: #f0a050; color: #1b1b1b; font-weight: 800; border-radius: 8px; }
+    .ajout-rapide { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-size: .85em; color: var(--muted); font-weight: 600; }
+    .ajout-rapide input { width: 20px; height: 20px; margin: 0; flex: none; }
+    .acc-stats { display: flex; justify-content: center; gap: 4px; margin-top: 6px; font-size: .82em; opacity: .9; }
+    .acc-stats button { width: auto; margin: 0; padding: 4px 10px; background: transparent; color: inherit; border: 0; border-radius: 10px; font-weight: 600; }
+    .acc-stats button:active { background: rgba(255,255,255,.15); }
+    .badge-type { background: color-mix(in srgb, var(--tc, #888) 20%, var(--surface2)); color: var(--text); }
+    #liste-bd.maj { animation: majListe .22s ease; }
+    @keyframes majListe { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .pret-titre { margin: 0 0 8px; font-size: 1.05em; }
+    .pret-ligne { display: flex; align-items: center; gap: 10px; padding: 9px 10px; margin-bottom: 6px; border: 1px solid var(--border); border-left: 5px solid var(--orange); border-radius: 12px; background: var(--surface); cursor: pointer; }
+    .pret-ligne .pl-t { flex: 1; min-width: 0; }
+    .pret-ligne .pl-t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pret-ligne .pl-t span { font-size: .8em; color: var(--muted); }
+    .pret-ligne .pl-j { font-weight: 800; font-size: .9em; padding: 3px 8px; border-radius: 10px; white-space: nowrap; background: color-mix(in srgb, var(--green) 20%, var(--surface2)); }
+    .pret-ligne .pl-j.mid { background: color-mix(in srgb, var(--orange) 30%, var(--surface2)); }
+    .pret-ligne .pl-j.vieux { background: color-mix(in srgb, var(--red) 30%, var(--surface2)); }
+    .pret-ligne .mini-btn { width: auto; margin: 0; padding: 6px 10px; }
+    .pret-vide { padding: 8px 0 12px; color: var(--muted); }
+    .dbl-case.alerte { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, var(--surface)); color: var(--text); }
+    .ser-case.manque.enlist { background: color-mix(in srgb, var(--orange) 22%, var(--surface)); }
 </style>
 </head>
 <body>
@@ -743,6 +773,7 @@
       <div id="accueil-cols"></div>
     </div>
     <p class="accueil-aide">Touchez une colonne pour l'ouvrir</p>
+    <div class="acc-stats hidden" id="acc-stats"></div>
     <button type="button" id="btn-installer" class="accueil-aranger hidden" onclick="installerAppli()">📲 Installer l'application</button>
     <button type="button" id="acc-aranger" class="accueil-aranger hidden" onclick="switchTab('stock'); filtrerARanger();"></button>
     </div>
@@ -817,12 +848,14 @@
       <input type="text" id="commentaire3-ajout">
     </details>
 
+    <label class="ajout-rapide"><input type="checkbox" id="ajout-rapide" onchange="try{localStorage.setItem('bd_ajout_rapide',this.checked?'1':'0')}catch(e){}"> ⚡ Enregistrer tout seul après un scan (annulable)</label>
     <div class="barre-ajout"><button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button></div>
     </div>
   </div>
 
   <!-- ONGLET 2 : PRÊTS (SORTIE / ENTRÉE) -->
   <div id="form-pret" class="card hidden">
+    <div id="prets-en-cours"></div>
     <label>Code-barres (ISBN / EAN)</label>
     <input type="text" id="isbn-pret" placeholder="Scannez ou saisissez l'ISBN...">
 
@@ -1371,6 +1404,7 @@
   </div>
 
   <div id="status"></div>
+  <div id="toast-undo" class="toast-undo hidden"></div>
 
   <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwx5ryznsyoh8za6mhaZbfeFFppQJIsfYaRv8ZpX3iC_fS5MaFYuVfGyZtSEc1YQEOq1A/exec";
@@ -1908,7 +1942,7 @@
       if (mvType === 'entree' && bd.statut !== 'Prêté' && !confirm("Cette BD est déjà en stock. Enregistrer quand même un retour ?")) return;
       const rawDate = document.getElementById('mv-date').value;
       const date = rawDate ? rawDate.split('-').reverse().join('/') : new Date().toLocaleDateString('fr-FR');
-      const zone = bd.zone || '';
+      const zone = bd.zone || '', typeMv = mvType, prev = { statut: bd.statut, emprunteur: bd.emprunteur, date: bd.date };
       const btn = document.getElementById('btn-mv');
       btn.disabled = true; btn.textContent = '⏳...';
       try {
@@ -1921,6 +1955,14 @@
         fermerEditionBD();
         afficherMessage(msg, "#d4edda", "#155724");
         rafraichirApresEdition(zone);
+        afficherAnnuler(typeMv === 'sortie' ? '📤 Prêt à ' + emprunteur : '📥 Retour enregistré', async () => {
+          const aujourdhui = new Date().toLocaleDateString('fr-FR');
+          const r = typeMv === 'sortie'
+            ? await envoyerAuSheet({ action: 'mouvement', isbn: bd.isbn, zone, type: 'entree', emprunteur: '', date: aujourdhui })
+            : await envoyerAuSheet({ action: 'mouvement', isbn: bd.isbn, zone, type: 'sortie', emprunteur: prev.emprunteur || '?', date: prev.date || aujourdhui });
+          const err = verifierReponse(r); if (err) { afficherMessage('❌ ' + err, '#f8d7da', '#721c24'); return; }
+          Object.assign(bd, prev); rafraichirApresEdition(zone); afficherMessage('↩️ Mouvement annulé', '#e8f1fb', '#1f4e79');
+        });
       } catch (e) {
         afficherMessage("❌ Pas de réponse du script Google : mouvement non enregistré.", "#f8d7da", "#721c24");
       }
@@ -2094,6 +2136,7 @@
     }
 
     function rafraichirApresEdition(zoneAffichee) {
+      if (ongletActif === 'pret') renderPrets();
       majBadgesModules();
       mettreAJourStats();
       filtrerStock();
@@ -2130,6 +2173,13 @@
         fermerEditionBD();
         afficherMessage("✅ Fiche modifiée sur Google Sheets !", "#d4edda", "#155724");
         rafraichirApresEdition(nv.zone || ancienneZone);
+        if ((nv.zone || '') !== (ancienneZone || '')) {
+          afficherAnnuler('📍 Déplacé vers ' + (nv.zone || '—'), async () => {
+            const r = await envoyerAuSheet({ action: 'modifier', isbn: bd.isbn, zoneActuelle: nv.zone, ...nv, zone: ancienneZone });
+            const err = verifierReponse(r); if (err) { afficherMessage('❌ ' + err, '#f8d7da', '#721c24'); return; }
+            bd.zone = ancienneZone; rafraichirApresEdition(ancienneZone); afficherMessage('↩️ Déplacement annulé', '#e8f1fb', '#1f4e79');
+          });
+        }
       } catch (e) {
         afficherMessage("❌ Pas de réponse du script Google : modification non enregistrée.", "#f8d7da", "#721c24");
       }
@@ -2223,6 +2273,7 @@
       
       if (ongletActif === 'ajout') {
         document.getElementById('isbn').value = decodedText;
+        window._scanRapide = true;
         rechercherBD(decodedText);
       } else if (ongletActif === 'rafale') {
         rangerRafale(decodedText, false);
@@ -2533,7 +2584,9 @@
       const sp = document.getElementById('recherche-spinner');
       sp.classList.remove('hidden');
       try { await rechercherBDInterne(code); } finally { sp.classList.add('hidden'); majPhotosAjout(); }
-      verifierDoublon();
+      await verifierDoublon();
+      const rapide = window._scanRapide; window._scanRapide = false;
+      if (rapide) tenterAjoutRapide();
     }
     async function rechercherBDInterne(code) {
       code = code.replace(/[^0-9X]/gi, '');
@@ -2542,7 +2595,7 @@
       afficherMessage("Recherche des infos et de la couverture...", "#fff3cd", "#856404");
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
-      setTypeAjout("");
+      setTypeAjout(""); window._typeTrouve = false;
 
       const { r, erreurs, total } = await chercherCode(code);
       if (r) {
@@ -2554,7 +2607,7 @@
         if (r.serie && !lireSerieForm('').nom) appliquerSerieAuto(r.serie);
         if (r.auteur || r.editeur || r.serie) document.getElementById('plus-details').open = true;
         const typeAuto = r.type || TYPE_PAR_SOURCE[r.source] || "";
-        setTypeAjout(typeAuto);
+        setTypeAjout(typeAuto); window._typeTrouve = !!typeAuto;
         afficherMessage((typeAuto ? `Trouvé (${r.source}) — type : ${typeAuto}` : `Trouvé (${r.source}) — choisissez le type de support`) + (r.serie ? ` — série : ${r.serie}` : ''), typeAuto ? "#d4edda" : "#fff3cd", typeAuto ? "#155724" : "#856404");
         return;
       }
@@ -2579,8 +2632,47 @@
       img.src = url;
     }
 
+    // ----- Message avec bouton « Annuler » -----
+    function afficherAnnuler(texte, fn, ms) {
+      const t = document.getElementById('toast-undo'); t.innerHTML = '';
+      const sp = document.createElement('span'); sp.textContent = texte;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = '↩️ Annuler';
+      b.onclick = async () => { t.classList.add('hidden'); clearTimeout(window._undoTimer); try { await fn(); } catch (e) { afficherMessage('❌ Annulation impossible (pas de réponse du script Google).', '#f8d7da', '#721c24'); } };
+      t.append(sp, b); t.classList.remove('hidden');
+      clearTimeout(window._undoTimer); window._undoTimer = setTimeout(() => t.classList.add('hidden'), ms || 9000);
+    }
+    // ----- Prêts en cours : du plus ancien au plus récent, avec le nombre de jours -----
+    function joursDepuis(d) {
+      if (!d) return null;
+      const m = String(d).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      const t = m ? new Date(+m[3], +m[2] - 1, +m[1]) : new Date(d);
+      if (isNaN(t)) return null;
+      const n = new Date();
+      return Math.max(0, Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5));
+    }
+    async function renderPrets() {
+      const box = document.getElementById('prets-en-cours'); if (!box) return;
+      try { await assurerStock(); } catch (e) {}
+      const l = stockCache.filter(b => b.statut === 'Prêté').map(b => ({ b, j: joursDepuis(b.date) }))
+        .sort((x, y) => (y.j === null ? -1 : y.j) - (x.j === null ? -1 : x.j) || (x.b.titre || '').localeCompare(y.b.titre || '', 'fr'));
+      if (!l.length) { box.innerHTML = '<h3 class="pret-titre">📤 Prêts en cours</h3><div class="pret-vide">Aucun article prêté en ce moment 👍</div>'; return; }
+      box.innerHTML = `<h3 class="pret-titre">📤 Prêts en cours (${l.length}) <span style="font-weight:400;font-size:.8em;color:var(--muted)">· du plus ancien au plus récent</span></h3>` + l.map(({ b, j }) => {
+        const cl = j === null ? '' : j > 90 ? 'vieux' : j > 30 ? 'mid' : '';
+        const jt = j === null ? '? j' : j === 0 ? "aujourd'hui" : j === 1 ? '1 jour' : j + ' jours';
+        const z = (b.zone || '').replace(/'/g, "\\'");
+        return `<div class="pret-ligne" onclick="ouvrirDetail('${b.isbn}', '${z}')"><div class="pl-t"><b>${echapperHtml(b.titre || 'Sans titre')}</b><span>à ${echapperHtml(b.emprunteur || '?')}${b.date ? ' · depuis le ' + echapperHtml(formaterDate(b.date)) : ''}</span></div><div class="pl-j ${cl}">${jt}</div><button type="button" class="mini-btn ecriture" onclick="event.stopPropagation(); ouvrirEditionBD('${b.isbn}', '${z}'); choisirMouvement('entree')">📥 Retour</button></div>`;
+      }).join('') + '<hr style="border:0;border-top:1px solid var(--border);margin:12px 0;"><h3 class="pret-titre">Nouveau mouvement</h3>';
+    }
+    // ----- Ajout rapide après un scan -----
+    function tenterAjoutRapide() {
+      const v = id => document.getElementById(id).value.trim();
+      const cb = document.getElementById('ajout-rapide');
+      if (!cb || !cb.checked || !peutEcrire() || window._ajoutEnCours) return;
+      if (!v('titre') || !v('type-ajout') || !v('zone-ajout') || !window._typeTrouve) return;
+      envoyerAjout({ rapide: true });
+    }
     // Ajout au stock (avec Zone en Colonne L)
-    async function envoyerAjout() {
+    async function envoyerAjout(opt) {
       const payload = {
         action: "ajouter",
         isbn: document.getElementById('isbn').value,
@@ -2608,6 +2700,10 @@
         return;
       }
 
+      window._ajoutEnCours = true;
+      try { await envoyerAjoutSuite(payload, opt); } finally { window._ajoutEnCours = false; }
+    }
+    async function envoyerAjoutSuite(payload, opt) {
       await assurerStock();
       if (!payload.isbn.trim()) payload.isbn = codeInterne();   // article sans code-barres : identifiant interne
       if (afficherAlerteDoublon()) {
@@ -2638,6 +2734,15 @@
       majCorpsAjout();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (aRetirer.length) afficherMessage('✅ Article ajouté — retiré de votre liste À acheter', '#d4edda', '#155724');
+      if (opt && opt.rapide) {
+        const iso = normCode(payload.isbn), z = payload.zone;
+        afficherAnnuler('⚡ « ' + payload.titre + ' » ajouté en ' + z, async () => {
+          const r = await envoyerAuSheet({ action: 'supprimer', isbn: iso, zone: z });
+          const err = verifierReponse(r); if (err) { afficherMessage('❌ ' + err, '#f8d7da', '#721c24'); return; }
+          stockCache = stockCache.filter(b => !(normCode(b.isbn) === iso && (b.zone || '') === z));
+          majBadgesModules(); majAccueil(); afficherMessage('↩️ Ajout annulé', '#e8f1fb', '#1f4e79');
+        }, 10000);
+      }
     }
 
     // Mouvement Prêt / Retour
@@ -2666,11 +2771,20 @@
         ? "Sortie enregistrée pour " + payload.emprunteur + " (" + formattedDate + ")"
         : "Retour en stock enregistré (" + formattedDate + ") !";
 
-      await requeteSheet(payload, "btn-pret", msgSucces);
+      const okMv = await requeteSheet(payload, "btn-pret", msgSucces);
+      if (okMv) {
+        const iso = payload.isbn, tm = payload.type, emp = payload.emprunteur, dt = payload.date;
+        afficherAnnuler(tm === 'sortie' ? '📤 Sortie enregistrée' : '📥 Retour enregistré', async () => {
+          const r = await envoyerAuSheet({ action: 'mouvement', isbn: iso, type: tm === 'sortie' ? 'entree' : 'sortie', emprunteur: tm === 'sortie' ? '' : (emp || '?'), date: new Date().toLocaleDateString('fr-FR') });
+          const err = verifierReponse(r); if (err) { afficherMessage('❌ ' + err, '#f8d7da', '#721c24'); return; }
+          stockCache = []; stockCharge = false; renderPrets(); afficherMessage('↩️ Mouvement annulé', '#e8f1fb', '#1f4e79');
+        });
+      }
       document.getElementById('isbn-pret').value = "";
       document.getElementById('emprunteur').value = "";
       setTodayDate();
       stockCache = []; stockCharge = false;
+      setTimeout(renderPrets, 400);
     }
 
     async function sauvegarderCommentaire(event, isbn, index) {
@@ -3410,13 +3524,13 @@
           <div class="bd-card ${estPrete ? 'prete' : ''}" style="--tc:${tc}" data-isbn="${attr(bd.isbn)}" data-zone="${attr(bd.zone)}" data-prete="${estPrete ? 1 : 0}" onclick="if (Date.now() - (window.__swipe || 0) < 500) return; ouvrirDetailCarte(this)">
             ${coverHtml}
             <div class="bd-info">
-              ${libelleSerie(bd) ? `<div class="bd-serie">${echapperHtml(libelleSerie(bd))}</div>` : ''}
               <div class="bd-title">${bd.titre || 'Sans titre'}</div>
               <div class="bd-meta">${bd.auteur || 'Auteur inconnu'} · ${bd.editeur || 'Éditeur inconnu'}</div>
               <div class="bd-badges">
-                ${estPrete ? `<span class="badge badge-prete">📤 Prêté à ${bd.emprunteur || '?'}</span>` : `<span class="badge badge-stock">✅ En stock</span>`}
+                ${estPrete ? `<span class="badge badge-prete clic" onclick="event.stopPropagation(); badgeStatut('${bd.isbn}', '${zoneRaw.replace(/'/g, "\\'")}', true)">📤 Prêté à ${bd.emprunteur || '?'}${bd.date && joursDepuis(bd.date) !== null ? ' · ' + joursDepuis(bd.date) + ' j' : ''}</span>` : `<span class="badge badge-stock clic" onclick="event.stopPropagation(); badgeStatut('${bd.isbn}', '${zoneRaw.replace(/'/g, "\\'")}', false)">✅ En stock</span>`}
+                ${(() => { const si = infoSerie(bd); return si && si.cle && libelleSerie(bd) ? `<span class="badge badge-serie clic" onclick="event.stopPropagation(); ouvrirSeries('${String(si.cle).replace(/'/g, "\\'")}')">📚 ${echapperHtml(libelleSerie(bd))}</span>` : ''; })()}
                 ${typeOk2 ? `<span class="badge badge-type">${TYPE_ICONES[typeOk2]} ${echapperHtml(typeOk2)}</span>` : ''}
-                ${bd.zone ? `<span class="bd-zone-pill">📍 ${bd.zone}</span>` : ''}
+                ${bd.zone ? `<span class="bd-zone-pill clic" onclick="event.stopPropagation(); localiserDansBiblio('${zoneSafe}', '${titreSafe}')">📍 ${bd.zone}</span>` : ''}
                 ${rangF === 'doublons_ok' ? `<span class="badge badge-stock">✔ Écarté</span><button type="button" class="badge ecriture btn-pas-dbl" onclick="event.stopPropagation(); remettreDoublon('${bd.isbn}', '${zoneRaw}')">↩️ Remettre dans les doublons</button>` : ''}
                 ${dbl && dbl.has(bd) ? `<span class="badge badge-prete">⚠️ Doublon ?</span><button type="button" class="badge ecriture btn-pas-dbl" onclick="event.stopPropagation(); pasUnDoublon('${bd.isbn}', '${zoneRaw}')">✔ Ce n'est pas un doublon</button>` : ''}
                 ${lienSur(bd.ticket) ? `<span class="badge ecriture" title="Ticket de caisse enregistré">🧾 Ticket</span>` : ''}
@@ -3442,6 +3556,7 @@
         `;
       }).join('');
       container.innerHTML = htmlListe;
+      container.classList.remove('maj'); void container.offsetWidth; container.classList.add('maj');
       majIndexAz(critereTri === 'titre' ? lettresPresentes : []);
     }
 
@@ -3750,12 +3865,21 @@
       envies.unshift(e); ecrireJson('bd_envies', envies); renderEnvies(); envoyerEnvie(e);
       return true;
     }
-    function envieSupprimer(id) {
+    function envieSupprimer(id, annulable) {
       if (!garde()) return;
+      const ancien = envies.find(e => e.id === id);
+      if (annulable && ancien) afficherAnnuler('🗑 « ' + (ancien.titre || 'Article') + ' » retiré de la liste', () => {
+        envies.unshift(ancien); ecrireJson('bd_envies', envies);
+        try { ecrireJson('bd_envies_suppr', (lireJson('bd_envies_suppr', []) || []).filter(x => x !== id)); } catch (e) {}
+        renderEnvies(); envoyerEnvie(ancien);
+        if (!document.getElementById('view-series').classList.contains('hidden')) renderSeries();
+        afficherMessage('↩️ Remis dans la liste À acheter', '#e8f1fb', '#1f4e79');
+      });
       envies = envies.filter(e => e.id !== id); ecrireJson('bd_envies', envies); renderEnvies();
       envoyerAuSheet({ action: 'envie_supprimer', id }).then(r => { if (!r || r.status !== 'succes') throw 0; }).catch(() => { const s = lireJson('bd_envies_suppr', []); s.push(id); ecrireJson('bd_envies_suppr', s); });
     }
     function renderEnvies() {
+      if (typeof majAccueil === 'function' && stockCache.length) majAccueil();
       document.getElementById('envies-compte').textContent = envies.length ? `Ma liste (${envies.length})` : 'Ma liste';
       const c = document.getElementById('envies-liste');
       const fq = normTxt((document.getElementById('envie-recherche') || {}).value || '');
@@ -3766,7 +3890,7 @@
         return `<div class="envie-ligne"><div class="txt" onclick="envieEditer('${e.id}')" title="Toucher pour compléter la fiche"><div class="t">${t ? TYPE_ICONES[t] + ' ' : ''}${echapperHtml(e.titre || e.isbn || '?')}</div>` +
           `<div class="s">${echapperHtml([e.serie ? e.serie + (e.tome ? ' · tome ' + e.tome : '') : '', e.auteur, e.note, e.isbn].filter(Boolean).join(' · ') || 'Toucher pour compléter')}</div></div>` +
           `<button type="button" class="mini-btn vert" onclick="envieAchetee_('${e.id}')">✅ Acheté</button>` +
-          `<button type="button" class="mini-btn" onclick="envieSupprimer('${e.id}')" aria-label="Retirer">🗑</button></div>`;
+          `<button type="button" class="mini-btn" onclick="envieSupprimer('${e.id}', true)" aria-label="Retirer">🗑</button></div>`;
       }).join('') : fq ? '<p class="info-note">Aucun article ne correspond.</p>' : '<p class="info-note">Votre liste est vide. Scannez un article en magasin, ou ajoutez-le à la main.</p>';
     }
     // ----- Compléter un article de la liste À acheter -----
@@ -3891,7 +4015,12 @@
     }
     let seriesFiltre = 'toutes', seriesFocus = '';
     const seriesOuvertes = new Set();            // séries dépliées : restent ouvertes après chaque mise à jour
+    function badgeStatut(isbn, zone, prete) {
+      if (!peutEcrire()) { ouvrirDetail(isbn, zone); return; }                    // consultation : simple fiche
+      ouvrirEditionBD(isbn, zone); choisirMouvement(prete ? 'entree' : 'sortie');
+    }
     function ouvrirSeries(cle) {
+      const rs = document.getElementById('series-recherche'); if (rs) rs.value = '';
       seriesFocus = cle || ''; seriesFiltre = 'toutes';
       document.getElementById('series-modal').classList.add('hidden'); switchTab('series'); return;
       document.getElementById('series-modal').classList.remove('hidden');
@@ -3915,6 +4044,8 @@
         `<p class="info-note" style="margin:0 0 8px;">Le nom de la série, le n° de tome et le nombre d'articles se saisissent dans la fiche de l'article. Touchez une série pour voir ses tomes.</p>`;
       if (anciennes) h += `<div class="info-note" style="margin:0 0 8px;background:#fff6e0;">🧹 ${anciennes} fiche${anciennes > 1 ? 's' : ''} ancienne${anciennes > 1 ? 's' : ''} ont encore nom et numéro dans le même champ. <button type="button" class="ecriture" onclick="migrerSeries()" style="margin-left:6px;">Séparer automatiquement</button></div>`;
       if (!liste.length) h += fq ? '<p class="info-note">Aucune série ne correspond à la recherche.</p>' : '<p class="info-note">Aucune série à afficher.</p>';
+      const rg = g => g.total ? (g.manquants.length ? 0 : 1) : 2, pg = g => g.total ? g.nums.size / g.total : 0;
+      liste = liste.slice().sort((a, b) => rg(a) - rg(b) || pg(b) - pg(a) || a.nom.localeCompare(b.nom, 'fr'));   // les plus proches d'être complètes d'abord
       liste.forEach(g => {
         const tc = TYPE_COULEURS[g.type] || 'var(--green)';
         const poss = g.nums.size, complet = g.total && !g.manquants.length, pct = g.total ? Math.min(100, Math.round(100 * poss / g.total)) : 0;
@@ -3928,7 +4059,7 @@
         const ouvert = (seriesFocus === g.cle || seriesOuvertes.has(g.cle)) ? ' open' : '';
         h += `<details class="ser-bloc" id="ser-${g.cle.replace(/ /g, '_')}"${ouvert}><summary>` +
           `<div class="ser-ligne"><span class="n">${echapperHtml(g.nom)}</span><span class="c">${g.total ? `${poss}/${g.total}${complet ? ' ✔' : ''}` : g.items.length + ' art.'}</span></div>` +
-          (g.total ? `<div class="jauge"><i style="width:${pct}%;background:${complet ? 'var(--green)' : tc}"></i></div>` : `<div class="jauge sans"></div><div class="ser-sans">Nombre d'articles de la série à renseigner</div>`) +
+          (g.total ? `<div class="jauge"><i style="width:${pct}%;background:${complet ? 'var(--green)' : pct < 30 ? 'var(--red)' : pct < 70 ? 'var(--orange)' : '#8bc34a'}"></i></div>` : `<div class="jauge sans"></div><div class="ser-sans">Nombre d'articles de la série à renseigner</div>`) +
           `</summary><div class="ser-corps">`;
         h += `<div class="ser-manq"><button type="button" class="ser-voir" onclick="serieVoirArticles('${g.cle}')">📚 Voir tous les articles de la série</button></div>`;
         if (g.total) h += `<div class="ser-cases">${cases}</div>`;
@@ -3979,7 +4110,7 @@
       const g = construireSeries().find(x => x.cle === cle); if (!g) return;
       const e = { titre: `${g.nom} — Tome ${n}`, auteur: g.auteur, type: g.type, serie: g.nom, tome: String(n) };
       const ex = envieExiste(e);
-      if (ex) { envieSupprimer(ex.id); afficherMessage(`↩️ Tome ${n} retiré de la liste À acheter`, '#e8f1fb', '#1f4e79'); }
+      if (ex) envieSupprimer(ex.id, true);
       else if (envieAjouter(e)) afficherMessage(`🛒 Tome ${n} ajouté à la liste À acheter (touchez-le encore pour l'annuler)`, '#d4edda', '#155724');
       renderSeries();
     }
@@ -4471,6 +4602,7 @@
       document.getElementById('status').style.display = 'none';
       afficherIndexAz();
 
+      if (tab === 'pret') renderPrets();
       if (tab === 'biblio') majBadgesModules();
       if (tab === 'envies') { chargerEnvies(); assurerStock(); }
       if (tab === 'series') { renderSeries(); assurerStock().then(() => { if (ongletActif === 'series') renderSeries(); }); chargerTotauxSerie().then(ok => { if (ok && ongletActif === 'series') renderSeries(); }); }
@@ -4534,7 +4666,13 @@
       const bt = document.getElementById('acc-aranger');
       bt.classList.toggle('hidden', !ar);
       bt.textContent = `🧹 ${ar} article${ar > 1 ? 's' : ''} à ranger (sans type ou sans zone)`;
+      const st = document.getElementById('acc-stats');
+      if (st) {
+        st.classList.toggle('hidden', !n);
+        st.innerHTML = `<button type="button" onclick="switchTab('stock')">📖 ${n} en stock</button><button type="button" onclick="switchTab('pret')">📤 ${prete} prêté${prete > 1 ? 's' : ''}</button><button type="button" onclick="switchTab('envies')">🛒 ${envies.length} à acheter</button>`;
+      }
     }
+    try { document.getElementById('ajout-rapide').checked = localStorage.getItem('bd_ajout_rapide') !== '0'; } catch (e) { document.getElementById('ajout-rapide').checked = true; }
     switchTab('accueil');
 
     function afficherMessage(texte, bg, color) {
