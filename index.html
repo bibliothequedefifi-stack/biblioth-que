@@ -903,6 +903,7 @@
           <option value="sans_zone">Sans zone</option>
           <option value="doublons">Doublons possibles</option>
           <option value="tickets">Avec ticket de caisse</option>
+          <option value="doublons_ok">Doublons écartés</option>
         </select>
           <button type="button" id="btn-reafficher-dbl" class="hidden ecriture" onclick="reafficherDoublons()" style="margin-top:6px;background:#7f8c8d;">↩️ Réafficher les doublons écartés</button>
       </div>
@@ -3067,6 +3068,15 @@
       const lab = document.querySelector('.dbl-case'); if (lab) { lab.classList.toggle('alerte', !coche); lab.querySelector('span').textContent = coche ? "Ce n'est pas un doublon (confirmé)" : '⚠️ Doublon possible : cochez si ce n\'est pas un doublon'; }
       majOptionsRangement(); filtrerStock();
     }
+    const estEcarte = bd => { const ks = clesDoublonDe(bd); return ks.length > 0 && ks.every(k => pasDoublon.has(k)); };
+    function remettreDoublon(isbn, zone) {
+      const bd = stockCache.find(b => String(b.isbn) === String(isbn) && (b.zone || '') === (zone || '')) || stockCache.find(b => String(b.isbn) === String(isbn)); if (!bd) return;
+      const ks = clesDoublonDe(bd); ks.forEach(k => pasDoublon.delete(k));
+      try { localStorage.setItem('bd_pas_doublon', JSON.stringify([...pasDoublon])); } catch (e) {}
+      envoyerAuSheet({ action: 'doublon_retirer', cles: ks }).catch(() => {});
+      majOptionsRangement(); filtrerStock();
+      afficherMessage('↩️ « ' + (bd.titre || 'Article') + ' » est de nouveau signalé comme doublon possible', '#e8f1fb', '#1f4e79');
+    }
     function pasUnDoublon(isbn, zone) {
       const bd = stockCache.find(b => String(b.isbn) === String(isbn) && (b.zone || '') === (zone || '')) || stockCache.find(b => String(b.isbn) === String(isbn)); if (!bd) return;
       const cles = new Map(); stockCache.forEach(b => cleDoublon(b).forEach(k => cles.set(k, (cles.get(k) || 0) + 1)));
@@ -3111,6 +3121,7 @@
       sel.options[2].textContent = `Sans type — ${c.sansType}`;
       sel.options[3].textContent = `Sans zone — ${c.sansZone}`;
       sel.options[4].textContent = `Doublons possibles — ${d}`;
+      const oe = [...sel.options].find(o => o.value === 'doublons_ok'); if (oe) oe.textContent = `Doublons écartés — ${stockCache.filter(estEcarte).length}`;
       sel.value = v;
       const rb = document.getElementById('btn-reafficher-dbl'); if (rb) { rb.classList.toggle('hidden', !pasDoublon.size); rb.textContent = `↩️ Réafficher les doublons écartés (${pasDoublon.size})`; }
     }
@@ -3279,7 +3290,7 @@
       const rangeOk = bd => {
         const sansT = !TYPES.includes(bd.type), sansZ = !(bd.zone || '').toString().trim();
         if (rangF === 'sans_type') return sansT; if (rangF === 'sans_zone') return sansZ;
-        if (rangF === 'tickets') return !!lienSur(bd.ticket) && peutEcrire(); if (rangF === 'a_ranger') return sansT || sansZ; if (rangF === 'doublons') return dbl.has(bd);
+        if (rangF === 'tickets') return !!lienSur(bd.ticket) && peutEcrire(); if (rangF === 'a_ranger') return sansT || sansZ; if (rangF === 'doublons') return dbl.has(bd); if (rangF === 'doublons_ok') return estEcarte(bd);
         return true;
       };
       const autresOk = bd => typeOk(bd) && zoneOk(bd) && rangeOk(bd);
@@ -3406,6 +3417,7 @@
                 ${estPrete ? `<span class="badge badge-prete">📤 Prêté à ${bd.emprunteur || '?'}</span>` : `<span class="badge badge-stock">✅ En stock</span>`}
                 ${typeOk2 ? `<span class="badge badge-type">${TYPE_ICONES[typeOk2]} ${echapperHtml(typeOk2)}</span>` : ''}
                 ${bd.zone ? `<span class="bd-zone-pill">📍 ${bd.zone}</span>` : ''}
+                ${rangF === 'doublons_ok' ? `<span class="badge badge-stock">✔ Écarté</span><button type="button" class="badge ecriture btn-pas-dbl" onclick="event.stopPropagation(); remettreDoublon('${bd.isbn}', '${zoneRaw}')">↩️ Remettre dans les doublons</button>` : ''}
                 ${dbl && dbl.has(bd) ? `<span class="badge badge-prete">⚠️ Doublon ?</span><button type="button" class="badge ecriture btn-pas-dbl" onclick="event.stopPropagation(); pasUnDoublon('${bd.isbn}', '${zoneRaw}')">✔ Ce n'est pas un doublon</button>` : ''}
                 ${lienSur(bd.ticket) ? `<span class="badge ecriture" title="Ticket de caisse enregistré">🧾 Ticket</span>` : ''}
               </div>
