@@ -659,6 +659,8 @@
     .dbl-case span { flex: 1; }
     .dbl-case input { width: 24px; height: 24px; flex: none; margin: 0; }
 
+    /* v71 */
+    .cm-img { max-height: 120px; max-width: 45%; border-radius: 6px; border: 1px solid var(--border); background: #fff; object-fit: contain; }
     /* v70 */
     #completer-modal { z-index: 3000; }
     .cm-liste { max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; padding: 6px; }
@@ -2639,6 +2641,7 @@
         document.getElementById('auteur').value = r.auteur || "";
         document.getElementById('editeur').value = r.editeur || "";
         appliquerMiniature(r.img);
+        if (!r.img) chercherCouverture(code, r.titre, r.auteur).then(u => { if (u && !document.getElementById('couverture-url').value) appliquerMiniature(u); }).catch(() => {});
         document.getElementById('resume-ajout').value = '';
         window._promesseResume = chercherResume(code, r.titre, r.auteur).then(t => { if (t && !document.getElementById('resume-ajout').value && normCode(document.getElementById('isbn').value) === code) { document.getElementById('resume-ajout').value = t; document.getElementById('plus-details').open = true; } }).catch(() => {});
         retirerSerieAuto();
@@ -2712,15 +2715,48 @@
         bd.resume = t; ouvrirDetail(bd.isbn, bd.zone || '');
       } catch (e) { bd.resume = t; ouvrirDetail(bd.isbn, bd.zone || ''); afficherMessage("Présentation trouvée mais pas enregistrée dans le Sheet (script v11 requis).", '#fff3cd', '#856404'); }
     }
+    // ----- Couvertures : Google Books (sans clé), Open Library, recherche par titre -----
+    function imageValide(url, ms = 6000) {
+      return new Promise(res => {
+        const im = new Image(); let fini = false;
+        const f = v => { if (!fini) { fini = true; res(v); } };
+        im.onload = () => f(im.naturalWidth > 40 && im.naturalHeight > 40); im.onerror = () => f(false); setTimeout(() => f(false), ms); im.src = url;
+      });
+    }
+    function lienCouvertureGoogle(i) {
+      const l = (i && i.imageLinks) || {};
+      const u = l.extraLarge || l.large || l.medium || l.small || l.thumbnail || l.smallThumbnail || '';
+      return u ? u.replace('http://', 'https://').replace('&edge=curl', '') : '';
+    }
+    async function chercherCouverture(code, titre, auteur) {
+      code = normCode(code);
+      if (/^(978|979)\d{10}$/.test(code)) {
+        try { const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=isbn:${code}`); const u = lienCouvertureGoogle(d.items && d.items[0] && d.items[0].volumeInfo); if (u) return u; } catch (e) {}
+        const ol = `https://covers.openlibrary.org/b/isbn/${code}-L.jpg?default=false`;
+        if (await imageValide(ol)) return ol;
+      }
+      if (titre) {
+        try {
+          const q = `intitle:"${titre}"` + (auteur ? ` inauthor:"${String(auteur).split(',')[0]}"` : '');
+          const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&langRestrict=fr&maxResults=5`);
+          for (const it of (d.items || [])) {
+            const i = it.volumeInfo || {}, a = normTxt(i.title), b = normTxt(titre), u = lienCouvertureGoogle(i);
+            if (u && a && b && (a.includes(b) || b.includes(a))) return u;
+          }
+        } catch (e) {}
+      }
+      return '';
+    }
     // ----- Compléter les fiches : analyse de tout le stock, propositions à valider -----
     let complEnCours = false, complStop = false, complProps = [];
-    const CHAMPS_LIB = { auteur: 'Auteur', editeur: 'Éditeur', type: 'Type', serie: 'Série', resume: 'Présentation' };
+    const CHAMPS_LIB = { auteur: 'Auteur', editeur: 'Éditeur', type: 'Type', serie: 'Série', resume: 'Présentation', couverture: 'Couverture' };
     function champsAChercher(bd) {
       const l = [];
       if (!(bd.auteur || '').trim()) l.push('auteur');
       if (!(bd.editeur || '').trim()) l.push('editeur');
       if (!TYPES.includes(bd.type)) l.push('type');
       if (!(bd.resume || '').trim() && ['BD', 'Livre', 'Manga', ''].includes(bd.type || '')) l.push('resume');
+      if (!(bd.couverture || '').trim()) l.push('couverture');
       return l;
     }
     async function completerFiches() {
@@ -2751,6 +2787,14 @@
           if (manque.includes('type')) { const t = r.type || TYPE_PAR_SOURCE[r.source] || ''; if (TYPES.includes(t)) champs.push({ k: 'type', v: t }); }
           if (!(bd.serie || '').trim() && r.serie) { const a = analyserSerie(r.serie); if (a && a.nom.length >= 2) champs.push({ k: 'serie', v: a.nom + (a.num != null ? ' · tome ' + a.num : ''), nom: a.nom, num: a.num }); }
         }
+        if (manque.includes('couverture')) {
+          const ol = /^(978|979)\d{10}$/.test(code) ? `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false` : '';
+          if (!(ol && await imageValide(ol, 4000))) {                       // l'appli affiche déjà Open Library si elle a l'image : on ne propose que le reste
+            let u = r && r.img && !/openlibrary/.test(r.img) && await imageValide(r.img, 4000) ? r.img : '';
+            if (!u) u = await chercherCouverture(bd.isbn, bd.titre, bd.auteur || (r && r.auteur) || '');
+            if (u) champs.push({ k: 'couverture', v: u });
+          }
+        }
         if (manque.includes('resume')) { const t = await chercherResume(bd.isbn, bd.titre, bd.auteur || (r && r.auteur) || ''); if (t) champs.push({ k: 'resume', v: t }); }
         if (champs.length) complProps.push({ bd, champs: champs.map(c => ({ ...c, coche: true })) }); else essayes.add(cle(bd));
         await new Promise(r2 => setTimeout(r2, 200));
@@ -2766,7 +2810,7 @@
       document.getElementById('cm-titre').textContent = `${n} information${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''} pour ${complProps.length} article${complProps.length > 1 ? 's' : ''}${arrete ? ' (analyse arrêtée)' : ''}`;
       document.getElementById('cm-liste').innerHTML = complProps.map((x, i) =>
         `<div class="cm-art"><div class="cm-t"><b>${echapperHtml(x.bd.titre || 'Sans titre')}</b>${x.bd.zone ? ` <small>· ${echapperHtml(x.bd.zone)}</small>` : ''}</div>` +
-        x.champs.map((c, j) => `<label class="cm-champ"><input type="checkbox" ${c.coche ? 'checked' : ''} onchange="complProps[${i}].champs[${j}].coche = this.checked; cmMaj()"><span class="cm-k">${CHAMPS_LIB[c.k]}</span><span class="cm-v${c.k === 'resume' ? ' long' : ''}">${echapperHtml(c.v)}</span></label>`).join('') + '</div>').join('');
+        x.champs.map((c, j) => `<label class="cm-champ"><input type="checkbox" ${c.coche ? 'checked' : ''} onchange="complProps[${i}].champs[${j}].coche = this.checked; cmMaj()"><span class="cm-k">${CHAMPS_LIB[c.k]}</span>${c.k === 'couverture' ? `<img class="cm-img" src="${echapperHtml(c.v)}" alt="Couverture proposée" loading="lazy">` : `<span class="cm-v${c.k === 'resume' ? ' long' : ''}">${echapperHtml(c.v)}</span>`}</label>`).join('') + '</div>').join('');
       cmMaj(); document.getElementById('completer-modal').classList.remove('hidden');
     }
     function cmMaj() {
