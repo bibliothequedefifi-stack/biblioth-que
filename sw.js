@@ -1,4 +1,7 @@
-// Service worker minimal : nécessaire pour que Chrome propose « Installer l'application » et le partage.
+// Service worker minimal : permet l'installation et le partage, et force toujours la dernière version de la page.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', e => { e.respondWith(fetch(e.request).catch(() => new Response('Hors connexion', { status: 503 }))); });
+self.addEventListener('fetch', e => {
+  const nav = e.request.mode === 'navigate';
+  e.respondWith(fetch(e.request, nav ? { cache: 'no-store' } : undefined).catch(() => new Response('Hors connexion', { status: 503 })));
+});

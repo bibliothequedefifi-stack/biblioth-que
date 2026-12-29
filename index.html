@@ -659,6 +659,17 @@
     .dbl-case span { flex: 1; }
     .dbl-case input { width: 24px; height: 24px; flex: none; margin: 0; }
 
+    /* v70 */
+    #completer-modal { z-index: 3000; }
+    .cm-liste { max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; padding: 6px; }
+    .cm-art { padding: 8px 4px; border-bottom: 1px solid var(--border); }
+    .cm-art:last-child { border-bottom: 0; }
+    .cm-champ { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; font-size: .92em; }
+    .bd-modal-box label.cm-champ { display: flex; font-size: .92em; margin: 4px 0; color: inherit; }
+    .cm-champ input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; }
+    .cm-k { flex: none; width: 92px; color: var(--muted); font-weight: 700; }
+    .cm-v { flex: 1; min-width: 0; word-break: break-word; }
+    .cm-v.long { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     /* v68 */
     .resume-bloc { margin: 10px 0; }
     .resume-bloc summary { font-weight: 700; cursor: pointer; }
@@ -702,6 +713,19 @@
   <div id="reader"></div>
 
   <button type="button" id="badge-acces" class="lecture" onclick="ouvrirCode()" title="Code d'accès">🔒</button>
+  <div id="completer-modal" class="bd-modal hidden">
+    <div class="bd-modal-box" style="max-width:700px;">
+      <h3 id="cm-titre" style="margin:0 0 6px;"></h3>
+      <p class="info-note" style="margin:0 0 8px;">Rien n'est modifié tant que vous ne validez pas. Seuls les champs <b>vides</b> sont proposés. Décochez ce que vous ne voulez pas.</p>
+      <div style="display:flex;gap:8px;margin-bottom:8px;"><button type="button" onclick="cmTout(true)" style="margin:0;padding:6px 10px;width:auto;background:#7f8c8d;">Tout cocher</button><button type="button" onclick="cmTout(false)" style="margin:0;padding:6px 10px;width:auto;background:#7f8c8d;">Tout décocher</button></div>
+      <div id="cm-liste" class="cm-liste"></div>
+      <div class="bd-modal-btns">
+        <button type="button" onclick="fermerCompleter(); afficherMessage('Annulé : rien n\'a été modifié.', '#e8f1fb', '#1f4e79')" style="background:#95a5a6;">Annuler</button>
+        <button type="button" id="cm-appliquer" onclick="appliquerCompleter()" style="background:#27ae60;color:#fff;font-weight:800;">✅ Appliquer</button>
+      </div>
+    </div>
+  </div>
+
   <div id="plan-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerPlanZone()">
     <div class="bd-modal-box" style="max-width:700px;">
       <div style="display:flex;align-items:center;gap:8px;">
@@ -894,7 +918,7 @@
     <div class="stats-ligne"><b id="stat-total">-</b> articles · <b id="stat-dispo">-</b> en stock · <b id="stat-prete" class="stat-prete-n">-</b> prêtés</div>
 
     <button class="btn-refresh" onclick="chargerStock()">🔄 Actualiser la liste depuis Google Sheets</button>
-    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="ecriture" onclick="completerResumes()">📖 Compléter les présentations</button><button type="button" onclick="ouvrirPdf('catalogue')">📄 Exporter en PDF</button></div>
+    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="ecriture" onclick="completerFiches()">🔍 Compléter les fiches</button><button type="button" onclick="ouvrirPdf('catalogue')">📄 Exporter en PDF</button></div>
 
     <div class="filters filters-libres">
       <div id="index-az" class="hidden" aria-label="Index alphabétique"></div>
@@ -2688,36 +2712,89 @@
         bd.resume = t; ouvrirDetail(bd.isbn, bd.zone || '');
       } catch (e) { bd.resume = t; ouvrirDetail(bd.isbn, bd.zone || ''); afficherMessage("Présentation trouvée mais pas enregistrée dans le Sheet (script v11 requis).", '#fff3cd', '#856404'); }
     }
-    let resumesEnCours = false, resumesStop = false;
-    async function completerResumes() {
-      if (resumesEnCours) { resumesStop = true; return; }
+    // ----- Compléter les fiches : analyse de tout le stock, propositions à valider -----
+    let complEnCours = false, complStop = false, complProps = [];
+    const CHAMPS_LIB = { auteur: 'Auteur', editeur: 'Éditeur', type: 'Type', serie: 'Série', resume: 'Présentation' };
+    function champsAChercher(bd) {
+      const l = [];
+      if (!(bd.auteur || '').trim()) l.push('auteur');
+      if (!(bd.editeur || '').trim()) l.push('editeur');
+      if (!TYPES.includes(bd.type)) l.push('type');
+      if (!(bd.resume || '').trim() && ['BD', 'Livre', 'Manga', ''].includes(bd.type || '')) l.push('resume');
+      return l;
+    }
+    async function completerFiches() {
+      if (complEnCours) { complStop = true; return; }
       if (!garde()) return;
       await assurerStock();
-      const essayes = new Set(lireJson('bd_resume_essaye', []));
+      const essayes = new Set(lireJson('bd_completer_essaye', []));
       const cle = b => b.isbn + '|' + (b.zone || '');
-      const cand = stockCache.filter(b => !b.resume && !essayes.has(cle(b)) && (/^(978|979)\d{10}$/.test(normCode(b.isbn)) || ['BD', 'Livre', 'Manga'].includes(b.type)));
-      if (!cand.length) { afficherMessage('Tous les ouvrages ont déjà une présentation (ou aucune n\'existe en ligne).', '#e8f1fb', '#1f4e79'); return; }
-      if (!confirm(`Chercher la présentation de ${cand.length} ouvrage${cand.length > 1 ? 's' : ''} ? Cela prend environ ${Math.ceil(cand.length * 0.8 / 60)} min. Vous pouvez arrêter à tout moment.`)) return;
-      resumesEnCours = true; resumesStop = false;
-      const btn = document.getElementById('btn-resumes'); let trouves = 0, lot = [];
-      const envoyer = async () => {
-        if (!lot.length) return;
-        const l = lot; lot = [];
-        try { await envoyerAuSheet({ action: 'resumes_lot', lignes: l.map(x => ({ i: x.b.isbn, z: x.b.zone || '', r: x.t })) }); } catch (e) {}
-      };
-      for (let k = 0; k < cand.length && !resumesStop; k++) {
-        const b = cand[k];
+      let cand = stockCache.filter(b => champsAChercher(b).length);
+      const dejaVus = cand.filter(b => essayes.has(cle(b))).length;
+      if (!cand.length) { afficherMessage('Toutes les fiches sont complètes 👍', '#d4edda', '#155724'); return; }
+      let reanalyser = false;
+      if (dejaVus) reanalyser = confirm(`${dejaVus} article${dejaVus > 1 ? 's' : ''} ont déjà été analysés sans rien trouver.\\n\\nOK = les analyser de nouveau aussi\\nAnnuler = seulement les nouveaux`);
+      if (!reanalyser) cand = cand.filter(b => !essayes.has(cle(b)));
+      if (!cand.length) { afficherMessage('Rien de nouveau à analyser.', '#e8f1fb', '#1f4e79'); return; }
+      if (!confirm(`Analyser ${cand.length} article${cand.length > 1 ? 's' : ''} à la recherche des champs vides (auteur, éditeur, type, série, présentation) ?\\n\\nRien ne sera modifié : vous validerez les propositions ensuite. Durée estimée : ${Math.max(1, Math.ceil(cand.length * 2 / 60))} min.`)) return;
+      complEnCours = true; complStop = false; complProps = [];
+      const btn = document.getElementById('btn-resumes');
+      for (let k = 0; k < cand.length && !complStop; k++) {
+        const bd = cand[k], manque = champsAChercher(bd);
         if (btn) btn.textContent = `⏹ Arrêter (${k}/${cand.length})`;
-        const t = await chercherResume(b.isbn, b.titre, b.auteur);
-        essayes.add(cle(b));
-        if (t) { b.resume = t; trouves++; lot.push({ b, t }); if (lot.length >= 10) await envoyer(); }
-        await new Promise(r => setTimeout(r, 250));
+        const code = normCode(bd.isbn), champs = [];
+        let r = null;
+        if (/^\d{8,13}$/.test(code) && !estCodeInterne(code)) { try { r = (await chercherCode(code)).r; } catch (e) {} }
+        if (r) {
+          if (manque.includes('auteur') && r.auteur) champs.push({ k: 'auteur', v: r.auteur });
+          if (manque.includes('editeur') && r.editeur) champs.push({ k: 'editeur', v: r.editeur });
+          if (manque.includes('type')) { const t = r.type || TYPE_PAR_SOURCE[r.source] || ''; if (TYPES.includes(t)) champs.push({ k: 'type', v: t }); }
+          if (!(bd.serie || '').trim() && r.serie) { const a = analyserSerie(r.serie); if (a && a.nom.length >= 2) champs.push({ k: 'serie', v: a.nom + (a.num != null ? ' · tome ' + a.num : ''), nom: a.nom, num: a.num }); }
+        }
+        if (manque.includes('resume')) { const t = await chercherResume(bd.isbn, bd.titre, bd.auteur || (r && r.auteur) || ''); if (t) champs.push({ k: 'resume', v: t }); }
+        if (champs.length) complProps.push({ bd, champs: champs.map(c => ({ ...c, coche: true })) }); else essayes.add(cle(bd));
+        await new Promise(r2 => setTimeout(r2, 200));
       }
-      await envoyer();
-      ecrireJson('bd_resume_essaye', [...essayes]);
-      resumesEnCours = false;
-      if (btn) btn.textContent = '📖 Compléter les présentations';
-      afficherMessage(`📖 ${trouves} présentation${trouves > 1 ? 's' : ''} trouvée${trouves > 1 ? 's' : ''}${resumesStop ? ' (arrêté)' : ''}.`, '#d4edda', '#155724');
+      ecrireJson('bd_completer_essaye', [...essayes]);
+      complEnCours = false;
+      if (btn) btn.textContent = '🔍 Compléter les fiches';
+      if (!complProps.length) { afficherMessage('Aucune information supplémentaire trouvée en ligne.', '#fff3cd', '#856404'); return; }
+      ouvrirCompleter(complStop);
+    }
+    function ouvrirCompleter(arrete) {
+      const n = complProps.reduce((a, x) => a + x.champs.length, 0);
+      document.getElementById('cm-titre').textContent = `${n} information${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''} pour ${complProps.length} article${complProps.length > 1 ? 's' : ''}${arrete ? ' (analyse arrêtée)' : ''}`;
+      document.getElementById('cm-liste').innerHTML = complProps.map((x, i) =>
+        `<div class="cm-art"><div class="cm-t"><b>${echapperHtml(x.bd.titre || 'Sans titre')}</b>${x.bd.zone ? ` <small>· ${echapperHtml(x.bd.zone)}</small>` : ''}</div>` +
+        x.champs.map((c, j) => `<label class="cm-champ"><input type="checkbox" ${c.coche ? 'checked' : ''} onchange="complProps[${i}].champs[${j}].coche = this.checked; cmMaj()"><span class="cm-k">${CHAMPS_LIB[c.k]}</span><span class="cm-v${c.k === 'resume' ? ' long' : ''}">${echapperHtml(c.v)}</span></label>`).join('') + '</div>').join('');
+      cmMaj(); document.getElementById('completer-modal').classList.remove('hidden');
+    }
+    function cmMaj() {
+      const n = complProps.reduce((a, x) => a + x.champs.filter(c => c.coche).length, 0);
+      const b = document.getElementById('cm-appliquer'); b.textContent = `✅ Appliquer (${n})`; b.disabled = !n;
+    }
+    function cmTout(v) { complProps.forEach(x => x.champs.forEach(c => c.coche = v)); document.querySelectorAll('#cm-liste input').forEach(i => i.checked = v); cmMaj(); }
+    function fermerCompleter() { document.getElementById('completer-modal').classList.add('hidden'); }
+    async function appliquerCompleter() {
+      const lots = complProps.filter(x => x.champs.some(c => c.coche));
+      const n = lots.reduce((a, x) => a + x.champs.filter(c => c.coche).length, 0);
+      if (!n || !confirm(`Enregistrer ${n} modification${n > 1 ? 's' : ''} sur ${lots.length} fiche${lots.length > 1 ? 's' : ''} dans votre Sheet ?`)) return;
+      const b = document.getElementById('cm-appliquer'); b.disabled = true;
+      let ok = 0, ko = 0;
+      for (let k = 0; k < lots.length; k++) {
+        const { bd, champs } = lots[k]; b.textContent = `⏳ ${k + 1}/${lots.length}`;
+        const ch = {};
+        champs.filter(c => c.coche).forEach(c => { if (c.k === 'serie') { ch.serie = c.nom; ch.tome = c.num != null ? String(c.num) : '-'; } else ch[c.k] = c.v; });
+        try {
+          const r = await envoyerAuSheet({ action: 'modifier', isbn: bd.isbn, zoneActuelle: bd.zone || '', ...champsFiche(bd, bd.zone || ''), ...ch });
+          if (verifierReponse(r)) throw new Error('refus');
+          Object.assign(bd, ch); ok++;
+        } catch (e) { ko++; }
+        await new Promise(r2 => setTimeout(r2, 150));
+      }
+      fermerCompleter(); complProps = lots.filter(x => false);
+      majOptionsRangement(); filtrerStock(); majAccueil(); majListeSeries();
+      afficherMessage(`✅ ${ok} fiche${ok > 1 ? 's' : ''} mise${ok > 1 ? 's' : ''} à jour` + (ko ? ` · ❌ ${ko} échec${ko > 1 ? 's' : ''} (réessayez)` : ''), ko ? '#fff3cd' : '#d4edda', ko ? '#856404' : '#155724');
     }
     // ----- Message avec bouton « Annuler » -----
     function afficherAnnuler(texte, fn, ms) {
@@ -4675,7 +4752,7 @@
       }
       return true;
     }
-    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     window.addEventListener('load', lirePartage);
     function switchTab(tab) {
       if (['ajout', 'rafale', 'pret', 'envies'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
