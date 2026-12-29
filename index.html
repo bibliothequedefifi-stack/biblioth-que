@@ -505,7 +505,7 @@
     .verdict.neuf { border-color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--surface)); }
     .verdict.warn { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 15%, var(--surface)); }
     .verdict .v-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-    .stock-outils { display: flex; gap: 8px; margin: 8px 0; }
+    .stock-outils { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
     .stock-outils button { flex: 1; margin: 0; width: auto; padding: 9px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--text); font-weight: 700; font-size: 0.88em; cursor: pointer; }
     .ser-tools { display: flex; gap: 6px; margin: 8px 0; }
     .ser-tools button { margin: 0; width: auto; padding: 7px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface2); color: var(--text); font-weight: 700; font-size: 0.82em; cursor: pointer; }
@@ -659,6 +659,12 @@
     .dbl-case span { flex: 1; }
     .dbl-case input { width: 24px; height: 24px; flex: none; margin: 0; }
 
+    /* v68 */
+    .resume-bloc { margin: 10px 0; }
+    .resume-bloc summary { font-weight: 700; cursor: pointer; }
+    .resume-bloc p { margin: 6px 0 0; font-size: .92em; line-height: 1.45; white-space: pre-line; }
+    .resume-bloc button { width: 100%; margin: 0; background: #2980b9; }
+    textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; resize: vertical; }
     /* v67 */
     .clic { cursor: pointer; }
     .clic:active { filter: brightness(.9); transform: scale(.96); }
@@ -825,6 +831,9 @@
       <label id="lbl-editeur">Éditeur</label>
       <input type="text" id="editeur" placeholder="Ex: Dupuis, Dargaud...">
 
+      <label>Présentation (récupérée automatiquement, modifiable)</label>
+      <textarea id="resume-ajout" rows="3" placeholder="Résumé / quatrième de couverture"></textarea>
+
       <label id="lbl-serie">Série</label>
       <div id="serie-champs"></div>
       <div id="serie-hint" class="info-note" style="margin:2px 0 0;"></div>
@@ -885,7 +894,7 @@
     <div class="stats-ligne"><b id="stat-total">-</b> articles · <b id="stat-dispo">-</b> en stock · <b id="stat-prete" class="stat-prete-n">-</b> prêtés</div>
 
     <button class="btn-refresh" onclick="chargerStock()">🔄 Actualiser la liste depuis Google Sheets</button>
-    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" onclick="ouvrirPdf('catalogue')">📄 Exporter en PDF</button></div>
+    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="ecriture" onclick="completerResumes()">📖 Compléter les présentations</button><button type="button" onclick="ouvrirPdf('catalogue')">📄 Exporter en PDF</button></div>
 
     <div class="filters filters-libres">
       <div id="index-az" class="hidden" aria-label="Index alphabétique"></div>
@@ -1391,6 +1400,7 @@
       <label>Commentaire</label><input type="text" id="edit-commentaire">
       <label>Commentaire 2</label><input type="text" id="edit-commentaire2">
       <label>Commentaire 3</label><input type="text" id="edit-commentaire3">
+      <label>Présentation</label><textarea id="edit-resume" rows="4" placeholder="Résumé / quatrième de couverture"></textarea>
       <div class="bd-modal-btns">
         <button style="background:#27ae60;" id="btn-edit-save" onclick="sauvegarderEditionBD()">💾 Enregistrer</button>
         <button style="background:#e74c3c;" id="btn-edit-del" onclick="supprimerBD()">🗑️ Supprimer</button>
@@ -1898,6 +1908,7 @@
       document.getElementById('edit-commentaire').value = bd.commentaire || '';
       document.getElementById('edit-commentaire2').value = bd.commentaire2 || '';
       document.getElementById('edit-commentaire3').value = bd.commentaire3 || '';
+      document.getElementById('edit-resume').value = bd.resume || '';
       document.getElementById('edit-type').value = TYPES.includes(bd.type) ? bd.type : '';
       majLibelles('edit');
       initMouvementModal(bd);
@@ -2026,7 +2037,7 @@
     // =========================================================================
     // CODE D'ACCÈS : sans code valide, lecture seule (le script Google refuse aussi les écritures)
     // =========================================================================
-    const ECRITURES = ['ajouter', 'commentaire', 'photo', 'modifier', 'supprimer', 'mouvement', 'envie_ajouter', 'envie_supprimer', 'envie_modifier', 'serie_total', 'series_migrer', 'doublon_ok', 'doublon_retirer', 'doublons_reset'];
+    const ECRITURES = ['ajouter', 'commentaire', 'photo', 'modifier', 'supprimer', 'mouvement', 'envie_ajouter', 'envie_supprimer', 'envie_modifier', 'serie_total', 'series_migrer', 'doublon_ok', 'doublon_retirer', 'doublons_reset', 'resumes_lot'];
     const ACCES = { code: '', nom: '', ouvert: false, verifie: false, admin: false };
     function lireCodeStocke() {
       let c = '';
@@ -2156,6 +2167,7 @@
         commentaire: document.getElementById('edit-commentaire').value.trim(),
         commentaire2: document.getElementById('edit-commentaire2').value.trim(),
         commentaire3: document.getElementById('edit-commentaire3').value.trim(),
+        resume: document.getElementById('edit-resume').value.trim(),
         type: document.getElementById('edit-type').value,
         zone: document.getElementById('edit-zone').value
       };
@@ -2586,7 +2598,7 @@
       try { await rechercherBDInterne(code); } finally { sp.classList.add('hidden'); majPhotosAjout(); }
       await verifierDoublon();
       const rapide = window._scanRapide; window._scanRapide = false;
-      if (rapide) tenterAjoutRapide();
+      if (rapide) { try { await Promise.race([window._promesseResume || 0, new Promise(r => setTimeout(r, 4000))]); } catch (e) {} tenterAjoutRapide(); }
     }
     async function rechercherBDInterne(code) {
       code = code.replace(/[^0-9X]/gi, '');
@@ -2603,6 +2615,8 @@
         document.getElementById('auteur').value = r.auteur || "";
         document.getElementById('editeur').value = r.editeur || "";
         appliquerMiniature(r.img);
+        document.getElementById('resume-ajout').value = '';
+        window._promesseResume = chercherResume(code, r.titre, r.auteur).then(t => { if (t && !document.getElementById('resume-ajout').value && normCode(document.getElementById('isbn').value) === code) { document.getElementById('resume-ajout').value = t; document.getElementById('plus-details').open = true; } }).catch(() => {});
         retirerSerieAuto();
         if (r.serie && !lireSerieForm('').nom) appliquerSerieAuto(r.serie);
         if (r.auteur || r.editeur || r.serie) document.getElementById('plus-details').open = true;
@@ -2632,6 +2646,79 @@
       img.src = url;
     }
 
+    // ----- Présentation (résumé) d'un ouvrage : Google Books, Open Library, puis recherche par titre -----
+    async function chercherResume(code, titre, auteur) {
+      const net = t => String(t || '').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim();
+      const bon = t => { t = net(t); return t.length > 40 ? t.slice(0, 1500) : ''; };
+      code = normCode(code);
+      if (/^(978|979)\d{10}$/.test(code)) {
+        try { const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=isbn:${code}`); const t = bon(d.items && d.items[0] && d.items[0].volumeInfo.description); if (t) return t; } catch (e) {}
+        try {
+          const ed = await fetchJSON(`https://openlibrary.org/isbn/${code}.json`);
+          let t = ed.description; if (t && t.value) t = t.value;
+          if (!t && ed.works && ed.works[0]) { const w = await fetchJSON(`https://openlibrary.org${ed.works[0].key}.json`); t = w.description && w.description.value ? w.description.value : w.description; }
+          t = bon(t); if (t) return t;
+        } catch (e) {}
+      }
+      if (titre) {
+        try {
+          const q = `intitle:"${titre}"` + (auteur ? ` inauthor:"${String(auteur).split(',')[0]}"` : '');
+          const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&langRestrict=fr&maxResults=5`);
+          for (const it of (d.items || [])) {
+            const i = it.volumeInfo || {}, a = normTxt(i.title), b = normTxt(titre);
+            if (a && b && (a.includes(b) || b.includes(a))) { const t = bon(i.description); if (t) return t; }
+          }
+        } catch (e) {}
+      }
+      return '';
+    }
+    function blocResume(bd) {
+      if (bd.resume) return `<details class="resume-bloc"><summary>📖 Présentation</summary><p>${echapperHtml(bd.resume)}</p></details>`;
+      if (!['BD', 'Livre', 'Manga', ''].includes(bd.type || '')) return '';
+      return `<div class="resume-bloc ecriture"><button type="button" onclick="chercherResumeFiche()">🔎 Chercher la présentation</button></div>`;
+    }
+    async function chercherResumeFiche() {
+      const bd = detailBd; if (!bd) return;
+      const b = document.querySelector('.resume-bloc button'); if (b) { b.disabled = true; b.textContent = '⏳ Recherche…'; }
+      const t = await chercherResume(bd.isbn, bd.titre, bd.auteur);
+      if (!t) { if (b) { b.disabled = false; b.textContent = '🔎 Chercher la présentation'; } afficherMessage("Aucune présentation trouvée pour cet ouvrage. Vous pouvez la saisir via « Modifier ».", '#fff3cd', '#856404'); return; }
+      try {
+        const r = await envoyerAuSheet({ action: 'modifier', isbn: bd.isbn, zoneActuelle: bd.zone || '', ...champsFiche(bd, bd.zone || ''), resume: t });
+        const err = verifierReponse(r); if (err) throw new Error(err);
+        bd.resume = t; ouvrirDetail(bd.isbn, bd.zone || '');
+      } catch (e) { bd.resume = t; ouvrirDetail(bd.isbn, bd.zone || ''); afficherMessage("Présentation trouvée mais pas enregistrée dans le Sheet (script v11 requis).", '#fff3cd', '#856404'); }
+    }
+    let resumesEnCours = false, resumesStop = false;
+    async function completerResumes() {
+      if (resumesEnCours) { resumesStop = true; return; }
+      if (!garde()) return;
+      await assurerStock();
+      const essayes = new Set(lireJson('bd_resume_essaye', []));
+      const cle = b => b.isbn + '|' + (b.zone || '');
+      const cand = stockCache.filter(b => !b.resume && !essayes.has(cle(b)) && (/^(978|979)\d{10}$/.test(normCode(b.isbn)) || ['BD', 'Livre', 'Manga'].includes(b.type)));
+      if (!cand.length) { afficherMessage('Tous les ouvrages ont déjà une présentation (ou aucune n\'existe en ligne).', '#e8f1fb', '#1f4e79'); return; }
+      if (!confirm(`Chercher la présentation de ${cand.length} ouvrage${cand.length > 1 ? 's' : ''} ? Cela prend environ ${Math.ceil(cand.length * 0.8 / 60)} min. Vous pouvez arrêter à tout moment.`)) return;
+      resumesEnCours = true; resumesStop = false;
+      const btn = document.getElementById('btn-resumes'); let trouves = 0, lot = [];
+      const envoyer = async () => {
+        if (!lot.length) return;
+        const l = lot; lot = [];
+        try { await envoyerAuSheet({ action: 'resumes_lot', lignes: l.map(x => ({ i: x.b.isbn, z: x.b.zone || '', r: x.t })) }); } catch (e) {}
+      };
+      for (let k = 0; k < cand.length && !resumesStop; k++) {
+        const b = cand[k];
+        if (btn) btn.textContent = `⏹ Arrêter (${k}/${cand.length})`;
+        const t = await chercherResume(b.isbn, b.titre, b.auteur);
+        essayes.add(cle(b));
+        if (t) { b.resume = t; trouves++; lot.push({ b, t }); if (lot.length >= 10) await envoyer(); }
+        await new Promise(r => setTimeout(r, 250));
+      }
+      await envoyer();
+      ecrireJson('bd_resume_essaye', [...essayes]);
+      resumesEnCours = false;
+      if (btn) btn.textContent = '📖 Compléter les présentations';
+      afficherMessage(`📖 ${trouves} présentation${trouves > 1 ? 's' : ''} trouvée${trouves > 1 ? 's' : ''}${resumesStop ? ' (arrêté)' : ''}.`, '#d4edda', '#155724');
+    }
     // ----- Message avec bouton « Annuler » -----
     function afficherAnnuler(texte, fn, ms) {
       const t = document.getElementById('toast-undo'); t.innerHTML = '';
@@ -2685,6 +2772,7 @@
         commentaire: document.getElementById('commentaire-ajout').value,
         commentaire2: document.getElementById('commentaire2-ajout').value,
         commentaire3: document.getElementById('commentaire3-ajout').value,
+        resume: document.getElementById('resume-ajout').value.trim(),
         type: document.getElementById('type-ajout').value,
         zone: document.getElementById('zone-ajout').value,
         photo: photoAjout.perso || '',
@@ -2717,7 +2805,7 @@
       if (!envoiReussi) return;
       // l'article est ajouté tout de suite à la mémoire locale (les contrôles de doublon le voient), puis le stock est relu en silence
       stockCache.unshift({ isbn: normCode(payload.isbn), titre: payload.titre, auteur: payload.auteur, editeur: payload.editeur, serie: payload.serie, tome: payload.tome, statut: 'En stock', emprunteur: '', date: aujourdhui(),
-        couverture: payload.photo || payload.couverture, commentaire: payload.commentaire, commentaire2: payload.commentaire2, commentaire3: payload.commentaire3, zone: payload.zone, type: payload.type, ticket: '' });
+        couverture: payload.photo || payload.couverture, commentaire: payload.commentaire, commentaire2: payload.commentaire2, commentaire3: payload.commentaire3, resume: payload.resume, zone: payload.zone, type: payload.type, ticket: '' });
       if (payload.serie && totalSerieSaisi) enregistrerTotalSerie(payload.serie, totalSerieSaisi);
       majListeSeries();
       const aRetirer = envies.filter(e => e.id === envieAchetee || (normCode(e.isbn) && normCode(e.isbn) === normCode(payload.isbn)));
@@ -3340,6 +3428,7 @@
         comms.map((c, i) => ligne(comms.length > 1 ? `Commentaire ${i + 1}` : 'Commentaire', echapperHtml(c))).join('') +
         `</div>` +
         caseDoublon(bd) +
+        blocResume(bd) +
         `<div class="ticket-bloc ecriture"><b>🧾 Ticket de caisse</b>` + (lienSur(bd.ticket)
           ? `<div class="tb"><button type="button" class="tk-voir" onclick="voirTicket()">👁 Voir le ticket</button><button type="button" onclick="photoExistante('ticket')">🔄 Remplacer</button></div>`
           : `<div class="tb"><span style="color:var(--muted);font-size:.9em;">Aucun ticket enregistré</span><button type="button" onclick="photoExistante('ticket')">📷 Ajouter le ticket</button></div>`) + `</div>` +
@@ -3593,7 +3682,7 @@
     // Un seul exemplaire à envoyer au script avec tous ses champs (le script réécrit la ligne)
     function champsFiche(bd, zone) {
       return { titre: bd.titre || '', auteur: bd.auteur || '', editeur: bd.editeur || '', serie: bd.serie || '', tome: (bd.tome == null || bd.tome === '') ? undefined : bd.tome, commentaire: bd.commentaire || '',
-        commentaire2: bd.commentaire2 || '', commentaire3: bd.commentaire3 || '', type: TYPES.includes(bd.type) ? bd.type : '', zone: zone };
+        commentaire2: bd.commentaire2 || '', commentaire3: bd.commentaire3 || '', resume: bd.resume || undefined, type: TYPES.includes(bd.type) ? bd.type : '', zone: zone };
     }
     // Envoi POST dont on essaie de lire la réponse (sinon : statut « inconnu »)
     async function postLisible(payload) {
@@ -3666,7 +3755,7 @@
     async function verifierDoublon() { await assurerStock(); afficherAlerteDoublon(); }
     function viderFormulaireAjout() {
       ajoutManuel = false;
-      ['isbn', 'titre', 'auteur', 'editeur', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
+      ['isbn', 'titre', 'auteur', 'editeur', 'resume-ajout', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
       setTypeAjout('');
       photoAjout.perso = null; photoAjout.ticket = null; envieAchetee = null;
       doublonForce = false; serieAuto = ''; definirSerieForm('', '', null);
