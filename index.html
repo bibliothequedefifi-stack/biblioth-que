@@ -707,6 +707,34 @@
     .pret-vide { padding: 8px 0 12px; color: var(--muted); }
     .dbl-case.alerte { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, var(--surface)); color: var(--text); }
     .ser-case.manque.enlist { background: color-mix(in srgb, var(--orange) 22%, var(--surface)); }
+
+    /* ===== v72 : fiche qui se construit (Ajouter) ===== */
+    #preview-container { display: none !important; }
+    .fa-fiche { margin: 12px 0; border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: var(--surface2); }
+    .fa-haut { display: flex; gap: 14px; }
+    .fa-cover { flex: none; width: 120px; height: 172px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 0; overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text); font-size: .85em; font-weight: 600; text-align: center; }
+    .fa-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .fa-cover.vide { border: 2px dashed #e67e22; background: transparent; }
+    .fa-infos { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .fa-titre { font-size: 1.45em; font-weight: 800; line-height: 1.12; color: var(--text); margin: 0; overflow-wrap: anywhere; }
+    .fa-aut { color: var(--muted); font-size: .92em; font-style: italic; }
+    .fa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .fa-chip { width: auto; margin: 0; padding: 6px 11px; min-height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: .85em; font-weight: 600; box-shadow: none; }
+    .fa-chip.vide { border: 2px dashed #e67e22; background: transparent; }
+    .fa-resume-bloc { margin-top: 12px; }
+    .fa-lbl { font-size: .72em; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+    .fa-resume-txt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; color: var(--text); }
+    .fa-resume-txt.ouvert { display: block; }
+    .fa-plus { width: auto; margin: 4px 0 0; padding: 4px 0; background: none; border: none; box-shadow: none; color: #e67e22; font-weight: 700; font-size: .9em; }
+    .fa-vide-bloc { width: 100%; margin: 0; text-align: left; padding: 12px 14px; border: 2px dashed #e67e22; border-radius: 10px; background: transparent; color: var(--text); font-size: .9em; box-shadow: none; }
+    .fa-bandeau { margin-top: 12px; padding: 9px 12px; border-radius: 8px; font-size: .88em; font-weight: 600; background: color-mix(in srgb, #e67e22 16%, var(--surface2)); color: var(--text); border: 1px solid #e67e22; }
+    .fa-bandeau.ok { background: color-mix(in srgb, #27ae60 16%, var(--surface2)); border-color: #27ae60; }
+    .fa-sep { margin: 14px 0 0; font-size: .72em; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+    @media (min-width: 700px) {
+      .fa-cover { width: 190px; height: 272px; }
+      .fa-titre { font-size: 2em; }
+      .fa-haut { gap: 22px; }
+    }
 </style>
 </head>
 <body>
@@ -833,6 +861,12 @@
       <div style="font-size: 0.85em; color: #27ae60; font-weight: bold;">✅ Couverture récupérée automatiquement</div>
     </div>
     <input type="hidden" id="couverture-url">
+    <div id="fa-fiche" class="fa-fiche hidden" aria-live="polite">
+      <div class="fa-haut"><button type="button" class="fa-cover vide" id="fa-cover" onclick="faAller('couverture')" aria-label="Couverture"></button><div class="fa-infos" id="fa-infos"></div></div>
+      <div class="fa-resume-bloc" id="fa-resume"></div>
+      <div class="fa-bandeau" id="fa-bandeau"></div>
+    </div>
+    <div class="fa-sep">Compléter ou corriger</div>
 
     <label>Type de support</label>
     <div id="type-chips" class="type-chips"></div>
@@ -883,7 +917,7 @@
       <input type="text" id="commentaire3-ajout">
     </details>
 
-    <label class="ajout-rapide"><input type="checkbox" id="ajout-rapide" onchange="try{localStorage.setItem('bd_ajout_rapide',this.checked?'1':'0')}catch(e){}"> ⚡ Enregistrer tout seul après un scan (annulable)</label>
+    
     <div class="barre-ajout"><button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button></div>
     </div>
   </div>
@@ -2623,8 +2657,7 @@
       sp.classList.remove('hidden');
       try { await rechercherBDInterne(code); } finally { sp.classList.add('hidden'); majPhotosAjout(); }
       await verifierDoublon();
-      const rapide = window._scanRapide; window._scanRapide = false;
-      if (rapide) { try { await Promise.race([window._promesseResume || 0, new Promise(r => setTimeout(r, 4000))]); } catch (e) {} tenterAjoutRapide(); }
+      window._scanRapide = false;   // v72 : jamais d'enregistrement automatique, on laisse compléter la fiche
     }
     async function rechercherBDInterne(code) {
       code = code.replace(/[^0-9X]/gi, '');
@@ -2643,7 +2676,8 @@
         appliquerMiniature(r.img);
         if (!r.img) chercherCouverture(code, r.titre, r.auteur).then(u => { if (u && !document.getElementById('couverture-url').value) appliquerMiniature(u); }).catch(() => {});
         document.getElementById('resume-ajout').value = '';
-        window._promesseResume = chercherResume(code, r.titre, r.auteur).then(t => { if (t && !document.getElementById('resume-ajout').value && normCode(document.getElementById('isbn').value) === code) { document.getElementById('resume-ajout').value = t; document.getElementById('plus-details').open = true; } }).catch(() => {});
+        window._faResume = true; window._promesseResume = chercherResume(code, r.titre, r.auteur).finally(() => { window._faResume = false; }).then(t => { if (t && !document.getElementById('resume-ajout').value && normCode(document.getElementById('isbn').value) === code) { document.getElementById('resume-ajout').value = t; document.getElementById('plus-details').open = true; } }).catch(() => {});
+        chercherManquants(code, r.titre).catch(() => {});
         retirerSerieAuto();
         if (r.serie && !lireSerieForm('').nom) appliquerSerieAuto(r.serie);
         if (r.auteur || r.editeur || r.serie) document.getElementById('plus-details').open = true;
@@ -2658,6 +2692,81 @@
         afficherMessage("Inconnu dans les bases. Saisissez les infos à la main.", "#f8d7da", "#721c24");
       }
     }
+
+
+    // ----- v72 : recherche automatique des champs encore vides (auteur, éditeur) par plusieurs sources -----
+    async function chercherManquants(code, titre) {
+      const vide = id => !document.getElementById(id).value.trim();
+      const memeCode = () => normCode(document.getElementById('isbn').value) === normCode(code);
+      if (!vide('auteur') && !vide('editeur')) return;
+      const poser = (id, val) => { if (val && vide(id) && memeCode()) document.getElementById(id).value = val; };
+      const essais = [];
+      if (/^(978|979)\d{10}$/.test(normCode(code))) {
+        essais.push(async () => { const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=isbn:${normCode(code)}`); const i = d.items && d.items[0] && d.items[0].volumeInfo; return i ? { auteur: (i.authors || []).join(', '), editeur: i.publisher || '' } : null; });
+        essais.push(async () => { const d = await fetchJSON(`https://openlibrary.org/api/books?bibkeys=ISBN:${normCode(code)}&format=json&jscmd=data`); const i = d['ISBN:' + normCode(code)]; return i ? { auteur: (i.authors || []).map(a => a.name).join(', '), editeur: (i.publishers || []).map(p => p.name).join(', ') } : null; });
+      }
+      if (titre) essais.push(async () => {
+        const d = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent('intitle:"' + titre + '"')}&langRestrict=fr&maxResults=5`);
+        for (const it of (d.items || [])) { const i = it.volumeInfo || {}, a = normTxt(i.title), b = normTxt(titre); if (a && b && (a.includes(b) || b.includes(a))) return { auteur: (i.authors || []).join(', '), editeur: i.publisher || '' }; }
+        return null;
+      });
+      for (const e of essais) {
+        if (!vide('auteur') && !vide('editeur')) break;
+        try { const r = await e(); if (r) { poser('auteur', r.auteur); poser('editeur', r.editeur); } } catch (x) {}
+      }
+      majFicheAjout();
+    }
+
+    // ----- v72 : fiche vivante de l'onglet Ajouter (reflète le formulaire, champs vides en pointillés) -----
+    function faAller(cle) {
+      if (cle === 'couverture') { choisirPhotoAjout('perso'); return; }
+      const ids = { titre: 'titre', auteur: 'auteur', editeur: 'editeur', type: 'type-chips', serie: 'serie', zone: 'zone-ajout', resume: 'resume-ajout' };
+      const el = cle === 'zone' ? document.querySelector('#ajout-corps .zone-picker select') : document.getElementById(ids[cle]); if (!el) return;
+      const d = el.closest('details'); if (d) d.open = true;
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+      setTimeout(() => { try { if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) el.focus(); } catch (e) {} }, 350);
+    }
+    function majFicheAjout() {
+      const f = document.getElementById('fa-fiche'), corps = document.getElementById('ajout-corps');
+      if (!f || !corps) return;
+      const ouvert = !corps.classList.contains('hidden');
+      f.classList.toggle('hidden', !ouvert); if (!ouvert) return;
+      const v = id => ((document.getElementById(id) || {}).value || '').trim();
+      const E = echapperHtml, manque = [];
+      const vide = (txt, cle) => `<button type="button" class="fa-chip vide" onclick="faAller('${cle}')">+ ${E(txt)}</button>`;
+      const plein = (txt, cle) => `<button type="button" class="fa-chip" onclick="faAller('${cle}')">${E(txt)}</button>`;
+      const titre = v('titre'), auteur = v('auteur'), editeur = v('editeur'), type = v('type-ajout'), zone = v('zone-ajout');
+      const serie = lireSerieForm(''), src = photoAjout.perso || v('couverture-url');
+      if (!titre) manque.push('titre'); if (!auteur) manque.push('auteur'); if (!editeur) manque.push('éditeur');
+      if (!type) manque.push('type'); if (!zone) manque.push('zone'); if (!src) manque.push('couverture');
+      const resume = v('resume-ajout'), cherche = !!window._faResume;
+      if (!resume && !cherche) manque.push('présentation');
+      const cover = document.getElementById('fa-cover');
+      const sigCover = src || '';
+      if (cover.dataset.sig !== sigCover) {
+        cover.dataset.sig = sigCover; cover.classList.toggle('vide', !src);
+        cover.innerHTML = src ? `<img src="${E(src)}" alt="Couverture">` : '+ Couverture';
+      }
+      const infos =
+        (titre ? `<h3 class="fa-titre">${E(titre)}</h3>` : `<div>${vide('Titre', 'titre')}</div>`) +
+        (auteur ? `<div class="fa-aut">${E(auteur)}</div>` : `<div>${vide('Auteur', 'auteur')}</div>`) +
+        `<div class="fa-chips">` +
+        (editeur ? plein(editeur, 'editeur') : vide('Éditeur', 'editeur')) +
+        (type ? plein((TYPE_ICONES[type] || '') + ' ' + type, 'type') : vide('Type', 'type')) +
+        (zone ? plein('📍 ' + zone, 'zone') : vide('Zone', 'zone')) +
+        (serie.nom ? plein(serie.nom + (serie.tome && serie.tome !== '-' ? ' · tome ' + serie.tome : ''), 'serie') : vide('Série (si besoin)', 'serie')) +
+        `</div>`;
+      const bloc = (id, html) => { const el = document.getElementById(id); if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; } };
+      bloc('fa-infos', infos);
+      bloc('fa-resume', `<div class="fa-lbl">Présentation</div>` + (resume
+        ? `<div class="fa-resume-txt">${E(resume)}</div>` + (resume.length > 220 ? `<button type="button" class="fa-plus" onclick="this.previousElementSibling.classList.toggle('ouvert');this.textContent=this.previousElementSibling.classList.contains('ouvert')?'Réduire':'Lire la suite'">Lire la suite</button>` : '')
+        : (cherche ? `<div class="fa-vide-bloc" style="border-style:solid;">Recherche de la présentation en cours…</div>`
+          : `<button type="button" class="fa-vide-bloc" onclick="faAller('resume')">+ Aucune présentation trouvée : touchez pour l'écrire</button>`)));
+      const b = document.getElementById('fa-bandeau');
+      const txt = manque.length ? `${manque.length} champ${manque.length > 1 ? 's' : ''} à compléter : ${manque.join(', ')}. Touchez les pointillés orange, ou laissez vide.` : 'Fiche complète : vérifiez puis enregistrez.';
+      if (b.textContent !== txt) { b.textContent = txt; b.classList.toggle('ok', !manque.length); }
+    }
+    setInterval(() => { try { if (ongletActif === 'ajout') majFicheAjout(); } catch (e) {} }, 500);
 
     function appliquerMiniature(url) {
       if (!url || photoAjout.perso) return;
@@ -3538,8 +3647,8 @@
         `<div class="detail-top">${cover}<div style="min-width:0;">` +
         (libelleSerie(bd) ? `<div class="bd-serie" style="font-size:0.75em;text-transform:uppercase;letter-spacing:.04em;color:var(--blue);font-weight:700;">${echapperHtml(libelleSerie(bd))}</div>` : '') +
         `<h3 style="margin:2px 0 6px;color:var(--text);">${echapperHtml(bd.titre || 'Sans titre')}</h3>` +
-        `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.auteur || 'Auteur inconnu')}</div>` +
-        `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.editeur || 'Éditeur inconnu')}</div>` +
+        (bd.auteur ? `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.auteur)}</div>` : `<button type="button" class="fa-chip vide ecriture" style="align-self:flex-start;margin-top:4px;" onclick="detailModifier(false)">+ Auteur</button>`) +
+        (bd.editeur ? `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.editeur)}</div>` : `<button type="button" class="fa-chip vide ecriture" style="align-self:flex-start;margin-top:4px;" onclick="detailModifier(false)">+ Éditeur</button>`) +
         `<div class="bd-badges" style="margin-top:8px;">${t ? `<span class="badge badge-type" style="--tc:${tc}">${TYPE_ICONES[t]} ${t}</span>` : ''}` +
         (prete ? `<span class="badge badge-prete">📤 Prêté</span>` : `<span class="badge badge-stock">✅ En stock</span>`) + `</div></div></div>` +
         `<div class="detail-lignes">` +
@@ -4882,7 +4991,6 @@
         st.innerHTML = `<button type="button" onclick="switchTab('stock')">📖 ${n} en stock</button><button type="button" onclick="switchTab('pret')">📤 ${prete} prêté${prete > 1 ? 's' : ''}</button><button type="button" onclick="switchTab('envies')">🛒 ${envies.length} à acheter</button>`;
       }
     }
-    try { document.getElementById('ajout-rapide').checked = localStorage.getItem('bd_ajout_rapide') !== '0'; } catch (e) { document.getElementById('ajout-rapide').checked = true; }
     switchTab('accueil');
 
     function afficherMessage(texte, bg, color) {
