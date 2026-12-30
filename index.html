@@ -375,6 +375,11 @@
     #detail-box .fd-zone { border: 2px solid var(--accent); font-weight: 700; font-size: 1.15em; cursor: pointer; }
     .exp-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .exp-grille button { min-height: 48px; margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--text); font-weight: 700; cursor: pointer; }
+    #detail-box .fd-frise { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; max-height: 150px; overflow-y: auto; margin: 6px 0 2px; padding: 0; border: 0; background: none; cursor: pointer; }
+    .fd-t { min-width: 26px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px dashed var(--muted); border-radius: 4px; color: var(--muted); font-size: .85em; }
+    .fd-t.ok { border: 1px solid var(--accent); color: var(--text); }
+    .fd-t.ici { border: 1px solid var(--accent); background: var(--accent); color: #111; font-weight: 800; }
+    .fd-legende { font-size: .85em; color: var(--muted); margin-bottom: 8px; }
     .fd-vigs { display: flex; gap: 12px; margin: 12px 0; }
     #detail-box .fd-vig { width: 100px; height: 140px; margin: 0; padding: 4px; border: 1px dashed var(--border); border-radius: 6px; background: var(--surface2); color: var(--text); font-size: .85em; overflow: hidden; }
     .fd-vig img { width: 100%; height: 100%; object-fit: cover; }
@@ -3682,6 +3687,20 @@
         ouvrirDetail(bd.isbn, bd.zone || ''); filtrerStock();
       } catch (e) { btn.disabled = false; btn.textContent = 'Échec de l’enregistrement, réessayer'; }
     }
+    // place de l'article dans sa série : tome courant, tomes possédés, tomes manquants
+    function friseSerie(bd) {
+      const i = infoSerie(bd); if (!i) return '';
+      const g = construireSeries().find(x => x.cle === i.cle);
+      const nums = g ? g.nums : new Set(i.num != null ? [i.num] : []);
+      const total = totalConnu(i.nom) || 0;
+      const fin = Math.min(499, Math.max(total, i.num || 0, ...nums));
+      let cases = '';
+      for (let n = 1; n <= fin; n++) cases += `<span class="fd-t${n === i.num ? ' ici' : nums.has(n) ? ' ok' : ''}" title="Tome ${n} : ${nums.has(n) ? 'dans le stock' : 'manquant'}">${n}</span>`;
+      const texte = (i.num != null ? `Tome ${i.num}` : 'Numéro non renseigné') + (total ? ` sur ${total}` : ', total non saisi');
+      return `<div class="fd-tome">${texte}</div>` +
+        `<button type="button" class="fd-frise" onclick="fermerDetail();ouvrirSeries('${echapperHtml(i.cle).replace(/&#39;/g, "\\'")}')" aria-label="${echapperHtml(texte)}, voir la série">${cases}</button>` +
+        `<div class="fd-legende">${nums.size} tome${nums.size > 1 ? 's' : ''} dans votre stock</div>`;
+    }
     function ouvrirDetail(isbn, zone) {
       const bd = trouverBD(isbn, zone); if (!bd) return;
       detailBd = bd;
@@ -3705,7 +3724,7 @@
       document.getElementById('detail-box').innerHTML =
         `<div class="detail-top">${cover}<div style="min-width:0;">` +
         (infoSerie(bd) ? `<div class="fd-serie">${E(infoSerie(bd).nom)}</div>` +
-          (infoSerie(bd).num != null ? `<div class="fd-tome">Tome ${infoSerie(bd).num}${totalConnu(infoSerie(bd).nom) ? ' sur ' + totalConnu(infoSerie(bd).nom) : ''}</div>` : '')
+          friseSerie(bd)
           : '<div style="color:var(--muted)">Série non renseignée</div><button type="button" class="fd-chip ecriture" onclick="chercherSerieFiche(this)">🔎 Chercher la série</button>') +
         `<h3 class="fd-titre">${E(bd.titre || 'Sans titre')}</h3>` +
         `<div>${[bd.auteur, bd.editeur, bd.annee].filter(Boolean).map(E).join(', ')}</div></div></div>` +
@@ -3730,7 +3749,6 @@
         `<button class="ecriture" style="background:#27ae60;" onclick="detailModifier(false)">✏️ Modifier</button>` +
         `<button class="large ecriture" style="background:${prete ? '#e67e22' : '#8e44ad'};" onclick="detailModifier(true)">${prete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>` +
         `<button class="ecriture" style="background:#16a085;" onclick="photoExistante('perso')">📷 ${bd.couverture ? 'Changer la photo' : 'Ma photo'}</button>` +
-        (serieInfo && serieInfo.cle ? `<button class="large" style="background:#34495e;" onclick="fermerDetail();ouvrirSeries('${serieInfo.cle}')">📚 Série « ${echapperHtml(serieInfo.nom)} » : tomes</button>` : '') +
         `<button class="large" style="background:#7f8c8d;" onclick="fermerDetail()">Fermer</button></div>`;
       document.getElementById('detail-modal').classList.remove('hidden');
       document.getElementById('detail-box').scrollTop = 0;
