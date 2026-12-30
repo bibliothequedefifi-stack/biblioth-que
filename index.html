@@ -753,7 +753,14 @@
       .fa-titre { font-size: 2em; }
       .fa-haut { gap: 22px; }
     }
-</style>
+    @media print {
+      .vg-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .vg { display: flex; gap: 8px; border: 1px solid #999; border-radius: 6px; padding: 8px; break-inside: avoid; font-size: 9pt; line-height: 1.35; color: #000; overflow-wrap: anywhere; }
+      .vg h3 { margin: 0 0 4px; font-size: 11pt; color: #000; }
+      .vg-img { width: 28mm; flex: none; }
+      .vg-img img { width: 100%; }
+    }
+  </style>
 </head>
 <body>
 
@@ -1425,7 +1432,7 @@
 <div id="view-export" class="card hidden">
 <h3 style="margin:0 0 4px;color:var(--text);">📤 Exporter</h3>
 <input type="hidden" id="pdf-contenu"><input type="hidden" id="pdf-tri">
-      <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste courte</option></select>
+      <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste courte</option><option value="vignette">Vignettes (couverture et toutes les informations)</option></select>
       <label>Type de support</label><select id="pdf-type"></select>
       <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="choisir('catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisir('catalogue', 'auteur')">✍️ Auteur</button><button type="button" onclick="choisir('catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="choisir('catalogue', 'serie')">📚 Série</button><button type="button" onclick="choisir('catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="choisir('catalogue', 'annee')">📅 Année</button><button type="button" onclick="choisir('catalogue', 'zone')">📍 Zone</button><button type="button" onclick="choisir('catalogue', 'type')">💿 Type</button><button type="button" onclick="choisir('catalogue', 'format')">📐 Format</button></div>
       <h4>Autres listes</h4><div class="exp-grille"><button type="button" onclick="choisir('prete', 'titre')">📤 Prêtés</button><button type="button" onclick="choisir('a_ranger', 'titre')">📦 À ranger</button><button type="button" onclick="choisir('series', 'titre')">🧩 Tomes manquants</button><button type="button" onclick="choisir('envies', 'titre')">🛒 À acheter</button></div>
@@ -4664,7 +4671,7 @@
       l.sort((a, b) => (!cle(a) - !cle(b)) || cmp(cle)(a, b) || (tri === 'serie' ? cmp(x => String(x.tome || ''))(a, b) : 0) || cmp(x => x.titre)(a, b));
       const parType = {}; l.forEach(b => { const t = TYPES.includes(b.type) ? b.type : 'Non classé'; parType[t] = (parType[t] || 0) + 1; });
       const titre = { catalogue: 'Catalogue de la bibliothèque', prete: 'Articles prêtés', a_ranger: 'Articles à ranger' }[c];
-      return { titre, resume: `${l.length} article(s) · ${Object.entries(parType).map(([k, v]) => `${k} ${v}`).join(' · ')} · ${date}`,
+      return { articles: l, titre, resume: `${l.length} article(s) · ${Object.entries(parType).map(([k, v]) => `${k} ${v}`).join(' · ')} · ${date}`,
         ...(document.getElementById('pdf-version').value === 'liste'
         ? (() => {   // liste courte : titre, auteur, zone + la colonne qui sert au tri
             const nom = { editeur: 'Éditeur', serie: 'Série', commentaire: 'Commentaire', annee: 'Année', type: 'Type', format: 'Format' }[tri];
@@ -4689,6 +4696,7 @@
         d.colonnes = garde_.map(i => d.colonnes[i]); d.lignes = d.lignes.map(r => garde_.map(i => r[i]));
       }
       if (!d.lignes.length) { alert('Rien à exporter avec ce choix.'); return; }
+      if (d.articles && document.getElementById('pdf-version').value === 'vignette') { await imprimerVignettes(d); return; }
       const btn = window._btnExport, libelle = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Création…';
       try {
         try { await chargerJsPdf(); } catch (e) { imprimerSecours(d); return; }
@@ -4710,6 +4718,26 @@
       } finally { btn.disabled = false; btn.textContent = libelle; }
     }
     // Secours sans bibliothèque (hors ligne) : impression du navigateur, « Enregistrer au format PDF »
+    function vignetteHtml(b) {
+      const E = echapperHtml, i = infoSerie(b), total = i ? totalConnu(i.nom) : 0;
+      const img = b.couverture || (b.isbn && !estCodeInterne(b.isbn) ? `https://covers.openlibrary.org/b/isbn/${b.isbn}-M.jpg?default=false` : '');
+      const infos = [['Série', i ? i.nom + (i.num != null ? `, tome ${i.num}` : '') + (total ? ` sur ${total}` : '') : ''], ['Auteur', b.auteur], ['Éditeur', b.editeur], ['Année', b.annee], ['Type', b.type],
+        ['Pages', b.pages], ['Format', b.format], ['Code-barres', estCodeInterne(b.isbn) ? '' : b.isbn], ['Zone', b.zone], ['Statut', b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock'],
+        ['Commentaire', [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean).join(' / ')], ['Ticket', lienSur(b.ticket) ? 'oui' : ''], ['Extrait', b.extrait], ['Présentation', b.resume]];
+      return `<div class="vg"><div class="vg-img">${img ? `<img src="${E(img)}" alt="" onerror="this.remove()">` : ''}</div><div><h3>${E(b.titre || 'Sans titre')}</h3>` +
+        infos.filter(x => x[1]).map(([k, v]) => `<div><b>${k} :</b> ${E(String(v))}</div>`).join('') + '</div></div>';
+    }
+    async function imprimerVignettes(d) {
+      const z = document.getElementById('zone-impression');
+      z.innerHTML = `<h2>${echapperHtml(d.titre)}</h2><p>${echapperHtml(d.resume)}</p><div class="vg-grille">${d.articles.map(vignetteHtml).join('')}</div>`;
+      afficherMessage('⏳ Chargement des couvertures…', '#fff3cd', '#856404');
+      // on attend les images (15 s au plus) avant d'ouvrir l'impression
+      await Promise.race([new Promise(r => setTimeout(r, 15000)), Promise.all([...z.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.addEventListener('load', r); im.addEventListener('error', r); })))]);
+      document.body.classList.add('impression');
+      window.addEventListener('afterprint', () => { document.body.classList.remove('impression'); z.innerHTML = ''; }, { once: true });
+      afficherMessage('Choisissez « Enregistrer au format PDF » dans la fenêtre d’impression.', '#fff3cd', '#856404');
+      window.print();
+    }
     function imprimerSecours(d) {
       const z = document.getElementById('zone-impression');
       z.innerHTML = `<h2>${echapperHtml(d.titre)}</h2><p>${echapperHtml(d.resume)}</p><table><thead><tr>${d.colonnes.map(c => `<th>${echapperHtml(c)}</th>`).join('')}</tr></thead><tbody>` +
