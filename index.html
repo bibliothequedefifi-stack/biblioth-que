@@ -1422,13 +1422,15 @@
 <input type="hidden" id="pdf-contenu"><input type="hidden" id="pdf-tri">
       <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste courte</option></select>
       <label>Type de support</label><select id="pdf-type"></select>
-      <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="exporter(this, 'catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisirAuteurs()">✍️ Auteur</button><button type="button" onclick="exporter(this, 'catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="exporter(this, 'catalogue', 'serie')">📚 Série</button><button type="button" onclick="exporter(this, 'catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="exporter(this, 'catalogue', 'annee')">📅 Année</button><button type="button" onclick="exporter(this, 'catalogue', 'zone')">📍 Zone</button><button type="button" onclick="exporter(this, 'catalogue', 'type')">💿 Type</button><button type="button" onclick="exporter(this, 'catalogue', 'format')">📐 Format</button></div>
-      <div id="exp-auteurs" class="hidden">
-        <label style="font-weight:700;"><input type="checkbox" id="exp-tous" style="width:auto;" onchange="document.querySelectorAll('#exp-liste input').forEach(c => c.checked = this.checked)"> Tous les auteurs</label>
-        <div id="exp-liste" style="max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
-        <button type="button" class="action-btn" onclick="exporterAuteurs(this)">📄 Générer le PDF des auteurs cochés</button>
+      <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="choisir('catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisir('catalogue', 'auteur')">✍️ Auteur</button><button type="button" onclick="choisir('catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="choisir('catalogue', 'serie')">📚 Série</button><button type="button" onclick="choisir('catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="choisir('catalogue', 'annee')">📅 Année</button><button type="button" onclick="choisir('catalogue', 'zone')">📍 Zone</button><button type="button" onclick="choisir('catalogue', 'type')">💿 Type</button><button type="button" onclick="choisir('catalogue', 'format')">📐 Format</button></div>
+      <h4>Autres listes</h4><div class="exp-grille"><button type="button" onclick="choisir('prete', 'titre')">📤 Prêtés</button><button type="button" onclick="choisir('a_ranger', 'titre')">📦 À ranger</button><button type="button" onclick="choisir('series', 'titre')">🧩 Tomes manquants</button><button type="button" onclick="choisir('envies', 'titre')">🛒 À acheter</button></div>
+      <div id="exp-choix" class="hidden">
+        <h4 id="exp-titre"></h4>
+        <input type="search" placeholder="🔍 Filtrer…" id="exp-filtre" oninput="document.querySelectorAll('#exp-liste label').forEach(l => l.style.display = normTxt(l.textContent).includes(normTxt(this.value)) ? 'flex' : 'none')">
+        <label style="font-weight:700;"><input type="checkbox" id="exp-tous" style="width:auto;" onchange="document.querySelectorAll('#exp-liste label').forEach(l => { if (l.style.display !== 'none') l.firstChild.checked = this.checked; })"> Tout cocher</label>
+        <div id="exp-liste" style="max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
+        <button type="button" class="action-btn" onclick="exporterChoix(this)">📄 Générer le PDF de la sélection</button>
       </div>
-      <h4>Autres listes</h4><div class="exp-grille"><button type="button" onclick="exporter(this, 'prete', 'titre')">📤 Prêtés</button><button type="button" onclick="exporter(this, 'a_ranger', 'titre')">📦 À ranger</button><button type="button" onclick="exporter(this, 'series', 'titre')">🧩 Tomes manquants</button><button type="button" onclick="exporter(this, 'envies', 'titre')">🛒 À acheter</button></div>
 <p class="info-note">Les caractères non latins (japonais, emoji…) ne s'impriment pas dans le PDF.</p>
     </div>
   
@@ -3731,6 +3733,7 @@
         (serieInfo && serieInfo.cle ? `<button class="large" style="background:#34495e;" onclick="fermerDetail();ouvrirSeries('${serieInfo.cle}')">📚 Série « ${echapperHtml(serieInfo.nom)} » : tomes</button>` : '') +
         `<button class="large" style="background:#7f8c8d;" onclick="fermerDetail()">Fermer</button></div>`;
       document.getElementById('detail-modal').classList.remove('hidden');
+      document.getElementById('detail-box').scrollTop = 0;
     }
     // ----- Visionneuse de ticket de caisse -----
     const ticketCache = {};
@@ -4575,19 +4578,38 @@
       if (v) s.value = v;
     }
     const auteursDe = b => String(b.auteur || '').split(/\s*[,;\/&]\s*/).map(x => x.trim()).filter(Boolean);
-    async function choisirAuteurs() {
-      const zone = document.getElementById('exp-auteurs'), liste = document.getElementById('exp-liste');
-      zone.classList.remove('hidden'); liste.textContent = 'Chargement…';
-      await assurerStock();
-      const noms = [...new Set(stockCache.flatMap(auteursDe))].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
-      liste.innerHTML = noms.map(n => `<label style="display:flex;gap:10px;align-items:center;font-weight:normal;padding:4px 0;"><input type="checkbox" style="width:20px;height:20px;flex:none;margin:0;" value="${echapperHtml(n)}">${echapperHtml(n)}</label>`).join('') || 'Aucun auteur dans le stock.';
-      document.getElementById('exp-tous').checked = false;
+    const NOMS_TRI = { titre: 'Titres', auteur: 'Auteurs', editeur: 'Éditeurs', serie: 'Séries', commentaire: 'Commentaires', annee: 'Années', zone: 'Zones', type: 'Types', format: 'Formats', prete: 'Emprunteurs', a_ranger: 'Articles à ranger', series: 'Séries à suivre', envies: 'Articles à acheter' };
+    const VIDE = '(non renseigné)';
+    // valeurs d'une fiche pour le bouton choisi
+    function valeursExport(b, contenu, tri) {
+      if (contenu === 'prete') return [b.emprunteur || VIDE];
+      if (contenu !== 'catalogue' || tri === 'titre') return [b.titre || VIDE];
+      if (tri === 'auteur') { const a = auteursDe(b); return a.length ? a : [VIDE]; }
+      if (tri === 'commentaire') { const c = [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean); return c.length ? c : [VIDE]; }
+      return [String(b[tri] || '').trim() || VIDE];
     }
-    function exporterAuteurs(btn) {
+    let choixExport = null;
+    async function choisir(contenu, tri) {
+      const zone = document.getElementById('exp-choix'), liste = document.getElementById('exp-liste');
+      choixExport = { contenu, tri };
+      zone.classList.remove('hidden'); liste.textContent = 'Chargement…';
+      document.getElementById('exp-titre').textContent = NOMS_TRI[contenu === 'catalogue' ? tri : contenu];
+      document.getElementById('exp-filtre').value = ''; document.getElementById('exp-tous').checked = false;
+      zone.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (contenu !== 'envies') await assurerStock();
+      let l = stockCache;
+      if (contenu === 'prete') l = l.filter(b => b.statut === 'Prêté');
+      if (contenu === 'a_ranger') l = l.filter(b => !TYPES.includes(b.type) || !(b.zone || '').trim());
+      const brut = contenu === 'envies' ? envies.map(e => e.titre || VIDE) : contenu === 'series' ? construireSeries().map(g => g.nom) : l.flatMap(b => valeursExport(b, contenu, tri));
+      if (choixExport.contenu !== contenu || choixExport.tri !== tri) return;
+      const noms = [...new Set(brut)].sort((a, b) => (a === VIDE) - (b === VIDE) || a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true }));
+      liste.innerHTML = noms.map(n => `<label style="display:flex;gap:10px;align-items:center;font-weight:normal;padding:4px 0;"><input type="checkbox" style="width:20px;height:20px;flex:none;margin:0;" value="${echapperHtml(n)}">${echapperHtml(n)}</label>`).join('') || 'Rien à lister ici.';
+    }
+    function exporterChoix(btn) {
       const coches = [...document.querySelectorAll('#exp-liste input:checked')].map(c => c.value);
-      if (!coches.length) { alert('Cochez au moins un auteur.'); return; }
-      window._auteurs = document.getElementById('exp-tous').checked ? null : new Set(coches);
-      exporter(btn, 'catalogue', 'auteur');
+      if (!coches.length) { alert('Cochez au moins un élément.'); return; }
+      window._sel = { ...choixExport, valeurs: new Set(coches) };
+      exporter(btn, choixExport.contenu, choixExport.tri);
     }
     function exporter(btn, contenu, tri) {
       if (window._exportEnCours) return;
@@ -4606,10 +4628,10 @@
       const date = aujourdhui();
       if (c === 'envies') {
         return { titre: 'Liste À acheter', resume: `${envies.length} article(s) · ${date}`, colonnes: ['Titre', 'Auteur / Artiste', 'Type', 'Code-barres', 'Note'],
-          lignes: envies.map(e => [e.titre, e.auteur, e.type, e.isbn, e.note]) };
+          lignes: envies.filter(e => !window._sel || window._sel.valeurs.has(e.titre || VIDE)).map(e => [e.titre, e.auteur, e.type, e.isbn, e.note]) };
       }
       if (c === 'series') {
-        const gs = construireSeries();
+        const gs = construireSeries().filter(g => !window._sel || window._sel.valeurs.has(g.nom));
         return { titre: 'Séries : tomes possédés et manquants', resume: `${gs.length} série(s) · ${date}`, colonnes: ['Série', 'Possédés', 'Total connu', 'Tomes manquants'],
           lignes: gs.map(g => [g.nom, [...g.nums].sort((a, b) => a - b).join(', ') || '-', g.total || '-', g.manquants.join(', ') || (g.total ? 'complète' : '-')]) };
       }
@@ -4617,7 +4639,7 @@
       if (c === 'prete') l = l.filter(b => b.statut === 'Prêté');
       if (c === 'a_ranger') l = l.filter(b => !TYPES.includes(b.type) || !(b.zone || '').trim());
       if (type !== 'tous') l = l.filter(b => b.type === type);
-      if (tri === 'auteur' && window._auteurs) l = l.filter(b => auteursDe(b).some(a => window._auteurs.has(a)));
+      if (window._sel && window._sel.contenu === c) l = l.filter(b => valeursExport(b, c, tri).some(v => window._sel.valeurs.has(v)));
       const cmp = (f) => (a, b) => (f(a) || '').toString().localeCompare((f(b) || '').toString(), 'fr', { sensitivity: 'base', numeric: true });
       const cle = { titre: b => b.titre, auteur: b => b.auteur, editeur: b => b.editeur, serie: b => b.serie, commentaire: b => [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean).join(' / '), annee: b => b.annee, zone: b => b.zone, type: b => b.type, format: b => b.format }[tri] || (b => b.titre);
       // ordre : valeur choisie (les vides à la fin), puis n° de tome pour les séries, puis titre
