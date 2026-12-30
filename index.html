@@ -365,6 +365,16 @@
     .detail-top { display: flex; gap: 14px; align-items: flex-start; }
     .detail-top .bd-cover, .detail-top .bd-cover-placeholder { width: 110px; height: 160px; border-radius: 10px; flex: none; object-fit: cover; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); }
     .detail-top .bd-cover-placeholder { display: flex; align-items: center; justify-content: center; font-size: 3em; }
+    #detail-box { max-width: 760px; }
+    #detail-box .detail-top .bd-cover, #detail-box .detail-top .bd-cover-placeholder { width: clamp(120px, 34vw, 220px); height: auto; aspect-ratio: 5 / 7; }
+    .fd-titre { margin: 2px 0 8px; font-size: 1.5em; line-height: 1.2; color: var(--text); }
+    .fd-serie { font-weight: 700; color: var(--accent); }
+    .fd-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    #detail-box .fd-chip { display: inline-flex; align-items: center; width: auto; margin: 0; min-height: 38px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface2); color: var(--text); font-size: .95em; }
+    #detail-box .fd-zone { border: 2px solid var(--accent); font-weight: 700; font-size: 1.15em; cursor: pointer; }
+    .fd-vigs { display: flex; gap: 12px; margin: 12px 0; }
+    #detail-box .fd-vig { width: 100px; height: 140px; margin: 0; padding: 4px; border: 1px dashed var(--border); border-radius: 6px; background: var(--surface2); color: var(--text); font-size: .85em; overflow: hidden; }
+    .fd-vig img { width: 100%; height: 100%; object-fit: cover; }
     .detail-lignes { margin-top: 12px; font-size: 0.9em; }
     .detail-lignes div { padding: 6px 0; border-bottom: 1px solid var(--border); }
     .detail-lignes .k { color: var(--muted); display: inline-block; min-width: 96px; }
@@ -893,6 +903,7 @@
 
       <label>Présentation (récupérée automatiquement, modifiable)</label>
       <input type="text" id="annee" placeholder="Année" inputmode="numeric">
+      <input type="text" id="pages" placeholder="Nombre de pages" inputmode="numeric">
       <input type="text" id="format" placeholder="Format (ex. Relié, 30 cm)">
       <input type="url" id="extrait" placeholder="Lien vers un extrait">
       <textarea id="resume-ajout" rows="3" placeholder="Résumé / quatrième de couverture"></textarea>
@@ -1463,7 +1474,7 @@
       <label>Commentaire</label><input type="text" id="edit-commentaire">
       <label>Commentaire 2</label><input type="text" id="edit-commentaire2">
       <label>Commentaire 3</label><input type="text" id="edit-commentaire3">
-      <label>Année</label><input type="text" id="edit-annee" inputmode="numeric"><label>Format</label><input type="text" id="edit-format"><label>Lien vers un extrait</label><input type="url" id="edit-extrait">
+      <label>Année</label><input type="text" id="edit-annee" inputmode="numeric"><label>Pages</label><input type="text" id="edit-pages" inputmode="numeric"><label>Format</label><input type="text" id="edit-format"><label>Lien vers un extrait</label><input type="url" id="edit-extrait">
       <label>Présentation</label><textarea id="edit-resume" rows="4" placeholder="Résumé / quatrième de couverture"></textarea>
       <div class="bd-modal-btns">
         <button style="background:#27ae60;" id="btn-edit-save" onclick="sauvegarderEditionBD()">💾 Enregistrer</button>
@@ -1973,7 +1984,7 @@
       document.getElementById('edit-commentaire2').value = bd.commentaire2 || '';
       document.getElementById('edit-commentaire3').value = bd.commentaire3 || '';
       document.getElementById('edit-resume').value = bd.resume || '';
-      ['annee', 'format', 'extrait'].forEach(k => document.getElementById('edit-' + k).value = bd[k] || '');
+      ['annee', 'pages', 'format', 'extrait'].forEach(k => document.getElementById('edit-' + k).value = bd[k] || '');
       document.getElementById('edit-type').value = TYPES.includes(bd.type) ? bd.type : '';
       majLibelles('edit');
       initMouvementModal(bd);
@@ -2234,6 +2245,7 @@
         commentaire3: document.getElementById('edit-commentaire3').value.trim(),
         resume: document.getElementById('edit-resume').value.trim(),
         annee: document.getElementById('edit-annee').value.trim(),
+        pages: document.getElementById('edit-pages').value.trim(),
         format: document.getElementById('edit-format').value.trim(),
         extrait: document.getElementById('edit-extrait').value.trim(),
         type: document.getElementById('edit-type').value,
@@ -2408,7 +2420,7 @@
       let img = i.imageLinks ? (i.imageLinks.thumbnail || i.imageLinks.smallThumbnail || "").replace("http://", "https://") : "";
       if (!img) img = `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`;
       return { titre: i.title || "", titreComplet: [i.title, i.subtitle].filter(Boolean).join(" : "), auteur: (i.authors || []).join(", "), editeur: i.publisher || "", img, source: "Google Books",
-        annee: annee(i.publishedDate),
+        annee: annee(i.publishedDate), pages: i.pageCount || "",
         extrait: /PARTIAL|ALL_PAGES/.test((d.items[0].accessInfo || {}).viewability) ? (i.previewLink || "").replace("http://", "https://") : "",
         type: (i.categories || []).join(" ").match(/manga/i) ? "Manga" : (i.categories || []).join(" ").match(/comic|graphic|bande dess/i) ? "BD" : ((i.categories || []).length ? "Livre" : "") };
     }
@@ -2429,7 +2441,7 @@
         editeur: i.publishers && i.publishers[0] ? i.publishers[0].name : "",
         img: i.cover ? (i.cover.medium || i.cover.small || "") : `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`,
         source: "Open Library", serie: serieOL,
-        annee: annee(i.publish_date), reliure: phys, dim,
+        annee: annee(i.publish_date), pages: i.number_of_pages || "", reliure: phys, dim,
         extrait: ((i.ebooks || []).find(e => e.preview_url && e.availability && e.availability !== "restricted") || {}).preview_url || ""
       };
     }
@@ -2443,7 +2455,7 @@
       const titre = titres[0].split(" / ")[0].trim();
       const auteurs = get("dc:creator").map(prenomNom);
       const editeur = (get("dc:publisher")[0] || "").replace(/\s*\(.*$/, "").replace(/,$/, "").trim();
-      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "BnF", annee: annee(get("dc:date")[0]), dim: dimension(get("dc:format").join(" ; ")), reliure: reliure(get("dc:format").join(" ")) };
+      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "BnF", annee: annee(get("dc:date")[0]), pages: (get("dc:format").join(" ").match(/(\d+) p\b/) || [])[1] || "", dim: dimension(get("dc:format").join(" ; ")), reliure: reliure(get("dc:format").join(" ")) };
     }
 
     // --- CD / musique ---
@@ -2504,7 +2516,7 @@
         });
       }).filter(Boolean);
       const editeur = (champ("210", "c")[0] || champ("214", "c")[0] || "").replace(/[\s,]+$/, "");
-      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "SUDOC", serie: serieSudoc, annee: annee(champ("214", "d")[0] || champ("210", "d")[0]), dim: dimension(champ("215", "d")[0]) };
+      return { titre, auteur: auteurs.join(", "), editeur, img: `https://covers.openlibrary.org/b/isbn/${code}-M.jpg?default=false`, source: "SUDOC", serie: serieSudoc, annee: annee(champ("214", "d")[0] || champ("210", "d")[0]), pages: (champ("215", "a").join(" ").match(/(\d+) p\b/) || [])[1] || "", dim: dimension(champ("215", "d")[0]) };
     }
     async function chercherInventaire(code) {
       const base = "https://inventaire.io";
@@ -2684,14 +2696,14 @@
       document.getElementById('preview-container').classList.add('hidden');
       document.getElementById('couverture-url').value = "";
       setTypeAjout(""); window._typeTrouve = false;
-      ['annee', 'format', 'extrait'].forEach(k => document.getElementById(k).value = '');
+      ['annee', 'pages', 'format', 'extrait'].forEach(k => document.getElementById(k).value = '');
 
       const { r, erreurs, total } = await chercherCode(code);
       if (r) {
         document.getElementById('titre').value = r.titre;
         document.getElementById('auteur').value = r.auteur || "";
         document.getElementById('editeur').value = r.editeur || "";
-        ['annee', 'format', 'extrait'].forEach(k => document.getElementById(k).value = r[k] || '');
+        ['annee', 'pages', 'format', 'extrait'].forEach(k => document.getElementById(k).value = r[k] || '');
         appliquerMiniature(r.img);
         if (!r.img) chercherCouverture(code, r.titre, r.auteur).then(u => { if (u && !document.getElementById('couverture-url').value) appliquerMiniature(u); }).catch(() => {});
         document.getElementById('resume-ajout').value = '';
@@ -2833,7 +2845,7 @@
       return (infos ? `<p>${infos}</p>` : '') + lien + blocPresentation(bd);
     }
     function blocPresentation(bd) {
-      if (bd.resume) return `<details class="resume-bloc"><summary>📖 Présentation</summary><p>${echapperHtml(bd.resume)}</p></details>`;
+      if (bd.resume) return `<details class="resume-bloc" open><summary>📖 Présentation</summary><p>${echapperHtml(bd.resume)}</p></details>`;
       if (!['BD', 'Livre', 'Manga', ''].includes(bd.type || '')) return '';
       return `<div class="resume-bloc ecriture"><button type="button" onclick="chercherResumeFiche()">🔎 Chercher la présentation</button></div>`;
     }
@@ -3028,6 +3040,7 @@
         commentaire3: document.getElementById('commentaire3-ajout').value,
         resume: document.getElementById('resume-ajout').value.trim(),
         annee: document.getElementById('annee').value.trim(),
+        pages: document.getElementById('pages').value.trim(),
         format: document.getElementById('format').value.trim(),
         extrait: document.getElementById('extrait').value.trim(),
         type: document.getElementById('type-ajout').value,
@@ -3062,7 +3075,7 @@
       if (!envoiReussi) return;
       // l'article est ajouté tout de suite à la mémoire locale (les contrôles de doublon le voient), puis le stock est relu en silence
       stockCache.unshift({ isbn: normCode(payload.isbn), titre: payload.titre, auteur: payload.auteur, editeur: payload.editeur, serie: payload.serie, tome: payload.tome, statut: 'En stock', emprunteur: '', date: aujourdhui(),
-        couverture: payload.photo || payload.couverture, commentaire: payload.commentaire, commentaire2: payload.commentaire2, commentaire3: payload.commentaire3, resume: payload.resume, annee: payload.annee, format: payload.format, extrait: payload.extrait, zone: payload.zone, type: payload.type, ticket: '' });
+        couverture: payload.photo || payload.couverture, commentaire: payload.commentaire, commentaire2: payload.commentaire2, commentaire3: payload.commentaire3, resume: payload.resume, annee: payload.annee, pages: payload.pages, format: payload.format, extrait: payload.extrait, zone: payload.zone, type: payload.type, ticket: '' });
       if (payload.serie && totalSerieSaisi) enregistrerTotalSerie(payload.serie, totalSerieSaisi);
       majListeSeries();
       const aRetirer = envies.filter(e => e.id === envieAchetee || (normCode(e.isbn) && normCode(e.isbn) === normCode(payload.isbn)));
@@ -3670,27 +3683,34 @@
       const serieInfo = infoSerie(bd);
       const comms = [bd.commentaire, bd.commentaire2, bd.commentaire3].map(x => (x || '').toString().trim()).filter(Boolean);
       document.getElementById('detail-box').style.setProperty('--tc', tc);
+      const chip = x => x ? `<span class="fd-chip">${x}</span>` : '';
+      const E = echapperHtml;
+      const vignette = (kind, url, nom) => lienSur(url)
+        ? `<a class="fd-vig" href="${E(lienSur(url))}" target="_blank" rel="noopener"><img src="${E(lienSur(url))}" alt="${nom}"></a>`
+        : `<button type="button" class="fd-vig ecriture" onclick="photoExistante('${kind}')">📷<br>${nom}</button>`;
       document.getElementById('detail-box').innerHTML =
         `<div class="detail-top">${cover}<div style="min-width:0;">` +
-        (libelleSerie(bd) ? `<div class="bd-serie" style="font-size:0.75em;text-transform:uppercase;letter-spacing:.04em;color:var(--blue);font-weight:700;">${echapperHtml(libelleSerie(bd))}</div>` : '') +
-        `<h3 style="margin:2px 0 6px;color:var(--text);">${echapperHtml(bd.titre || 'Sans titre')}</h3>` +
-        (bd.auteur ? `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.auteur)}</div>` : `<button type="button" class="fa-chip vide ecriture" style="align-self:flex-start;margin-top:4px;" onclick="detailModifier(false)">+ Auteur</button>`) +
-        (bd.editeur ? `<div style="color:var(--muted);font-size:0.9em;">${echapperHtml(bd.editeur)}</div>` : `<button type="button" class="fa-chip vide ecriture" style="align-self:flex-start;margin-top:4px;" onclick="detailModifier(false)">+ Éditeur</button>`) +
-        `<div class="bd-badges" style="margin-top:8px;">${t ? `<span class="badge badge-type" style="--tc:${tc}">${TYPE_ICONES[t]} ${t}</span>` : ''}` +
-        (prete ? `<span class="badge badge-prete">📤 Prêté</span>` : `<span class="badge badge-stock">✅ En stock</span>`) + `</div></div></div>` +
+        (libelleSerie(bd) ? `<div class="fd-serie">${E(libelleSerie(bd))}</div>` : '') +
+        `<h3 class="fd-titre">${E(bd.titre || 'Sans titre')}</h3>` +
+        `<div>${[bd.auteur, bd.editeur, bd.annee].filter(Boolean).map(E).join(', ')}</div></div></div>` +
+        `<div class="fd-chips">` +
+        chip(t ? `${TYPE_ICONES[t]} ${t}` : '') + chip(bd.pages ? `<b>${E(String(bd.pages))}</b>&nbsp;pages` : '') + chip(E(bd.format || '')) +
+        chip(bd.isbn && !estCodeInterne(bd.isbn) ? E(bd.isbn) : '') +
+        (bd.zone ? `<button type="button" class="fd-chip fd-zone" onclick="detailLocaliser()" aria-label="Voir la zone sur le plan">📍 ${E(bd.zone)}</button>` : chip('Non rangé')) +
+        `</div>` +
         `<div class="detail-lignes">` +
-        ligne('Zone', bd.zone ? `📍 ${echapperHtml(bd.zone)}` : '<span style="color:var(--muted)">Non rangé</span>') +
-        (prete ? ligne('Prêté à', echapperHtml(bd.emprunteur || '?') + (bd.date ? ` · depuis le ${echapperHtml(formaterDate(bd.date))}` : '')) : '') +
-        ligne('Code-barres', bd.isbn && !estCodeInterne(bd.isbn) ? echapperHtml(bd.isbn) : '<i>sans code-barres</i>') +
-        comms.map((c, i) => ligne(comms.length > 1 ? `Commentaire ${i + 1}` : 'Commentaire', echapperHtml(c))).join('') +
+        ligne('Statut', prete ? '📤 Prêté' : '✅ En stock') +
+        (prete ? ligne('Prêté à', E(bd.emprunteur || '?') + (bd.date ? `, depuis le ${E(formaterDate(bd.date))}` : '')) : '') +
+        comms.map((c, i) => ligne(comms.length > 1 ? `Commentaire ${i + 1}` : 'Commentaire', E(c))).join('') +
         `</div>` +
         caseDoublon(bd) +
-        blocResume(bd) +
+        blocPresentation(bd) +
+        (/^https:\/\//.test(bd.extrait || '') ? `<p><a href="${E(bd.extrait)}" target="_blank" rel="noopener">Feuilleter un extrait</a></p>` : '') +
+        `<div class="fd-vigs">${vignette('extrait', bd.photoExtrait, 'Extrait')}${vignette('dos', bd.photoDos, '4e de couverture')}</div>` +
         `<div class="ticket-bloc ecriture"><b>🧾 Ticket de caisse</b>` + (lienSur(bd.ticket)
           ? `<div class="tb"><button type="button" class="tk-voir" onclick="voirTicket()">👁 Voir le ticket</button><button type="button" onclick="photoExistante('ticket')">🔄 Remplacer</button></div>`
           : `<div class="tb"><span style="color:var(--muted);font-size:.9em;">Aucun ticket enregistré</span><button type="button" onclick="photoExistante('ticket')">📷 Ajouter le ticket</button></div>`) + `</div>` +
         `<div class="detail-actions">` +
-        (bd.zone ? `<button style="background:#2980b9;" onclick="detailLocaliser()">📍 Localiser</button>` : `<button style="background:#95a5a6;" disabled>📍 Pas de zone</button>`) +
         `<button class="ecriture" style="background:#27ae60;" onclick="detailModifier(false)">✏️ Modifier</button>` +
         `<button class="large ecriture" style="background:${prete ? '#e67e22' : '#8e44ad'};" onclick="detailModifier(true)">${prete ? '📥 Enregistrer le retour' : '📤 Prêter cet article'}</button>` +
         `<button class="ecriture" style="background:#16a085;" onclick="photoExistante('perso')">📷 ${bd.couverture ? 'Changer la photo' : 'Ma photo'}</button>` +
@@ -3939,7 +3959,7 @@
     // Un seul exemplaire à envoyer au script avec tous ses champs (le script réécrit la ligne)
     function champsFiche(bd, zone) {
       return { titre: bd.titre || '', auteur: bd.auteur || '', editeur: bd.editeur || '', serie: bd.serie || '', tome: (bd.tome == null || bd.tome === '') ? undefined : bd.tome, commentaire: bd.commentaire || '',
-        commentaire2: bd.commentaire2 || '', commentaire3: bd.commentaire3 || '', resume: bd.resume || undefined, annee: bd.annee || undefined, format: bd.format || undefined, extrait: bd.extrait || undefined, type: TYPES.includes(bd.type) ? bd.type : '', zone: zone };
+        commentaire2: bd.commentaire2 || '', commentaire3: bd.commentaire3 || '', resume: bd.resume || undefined, annee: bd.annee || undefined, pages: bd.pages || undefined, format: bd.format || undefined, extrait: bd.extrait || undefined, type: TYPES.includes(bd.type) ? bd.type : '', zone: zone };
     }
     // Envoi POST dont on essaie de lire la réponse (sinon : statut « inconnu »)
     async function postLisible(payload) {
@@ -3963,7 +3983,7 @@
       const prem = (l, k) => (l.find(x => x[k]) || {})[k] || '';
       const serie = tri(['SUDOC', 'BnF', 'Open Library']).map(x => serieDepuisResultat(x) || serieDepuisResultat({ titre: x.titreComplet })).find(Boolean) || '';
       const vraie = web.find(x => x.img && !x.img.includes('openlibrary.org/b/isbn'));
-      return { titre: prem(biblio, 'titre'), auteur: prem(biblio, 'auteur'), editeur: prem(biblio, 'editeur'), annee: prem(biblio, 'annee'),
+      return { titre: prem(biblio, 'titre'), auteur: prem(biblio, 'auteur'), editeur: prem(biblio, 'editeur'), annee: prem(biblio, 'annee'), pages: prem(biblio, 'pages'),
         format: [prem(web.slice().reverse(), 'reliure') || prem(biblio, 'reliure'), prem(biblio, 'dim')].filter(Boolean).join(', '),
         extrait: prem(web, 'extrait'), img: vraie ? vraie.img : prem(web, 'img'), serie,
         type: prem(web, 'type') || TYPE_PAR_SOURCE[biblio[0].source] || '', source: biblio.map(x => x.source).join(' + ') };
@@ -4031,7 +4051,7 @@
     async function verifierDoublon() { await assurerStock(); afficherAlerteDoublon(); }
     function viderFormulaireAjout() {
       ajoutManuel = false;
-      ['isbn', 'titre', 'auteur', 'editeur', 'resume-ajout', 'annee', 'format', 'extrait', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
+      ['isbn', 'titre', 'auteur', 'editeur', 'resume-ajout', 'annee', 'pages', 'format', 'extrait', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
       setTypeAjout('');
       photoAjout.perso = null; photoAjout.ticket = null; envieAchetee = null;
       doublonForce = false; serieAuto = ''; definirSerieForm('', '', null);
@@ -4091,7 +4111,7 @@
         afficherMessage('⏳ Envoi de l\'image vers Google Drive…', '#fff3cd', '#856404');
         const res = await postLisible({ action: 'photo', isbn: bd.isbn, zone: bd.zone || '', kind, image: data });
         if (res && res.status === 'succes' && res.url) {
-          if (kind === 'ticket') bd.ticket = res.url; else bd.couverture = res.url;
+          bd[{ticket: 'ticket', extrait: 'photoExtrait', dos: 'photoDos'}[kind] || 'couverture'] = res.url;
           afficherMessage('✅ Image enregistrée', '#d4edda', '#155724');
           ouvrirDetail(bd.isbn, bd.zone || ''); filtrerStock();
         } else if (res && res.status === 'introuvable') {
