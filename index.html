@@ -763,6 +763,45 @@
       .vg-img img { width: 100%; }
     }
   </style>
+  <style id="habillage">
+    .ic { width: 1.25em; height: 1.25em; vertical-align: -0.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    /* boutons : une action pleine, les autres en contour, rouge pour supprimer */
+    #detail-box button:not(.fd-t):not(.fd-frise), #view-export .exp-grille button { background: transparent !important; color: var(--text) !important; border: 1px solid var(--border) !important; border-radius: 10px !important; box-shadow: none; }
+    #detail-box button[data-role="principal"][data-vu]:not(.fd-t) { background: var(--primary) !important; border-color: var(--primary) !important; color: #fff !important; }
+    #detail-box button[data-role="danger"][data-vu]:not(.fd-t) { color: var(--red) !important; border-color: var(--red) !important; }
+    #detail-box .fd-zone { border: 2px solid var(--accent) !important; }
+    #detail-box .resume-bloc button, #detail-box > button { min-height: 44px; }
+    #detail-box .ticket-bloc { border-color: var(--border); background: var(--surface2); }
+    /* barre d'actions toujours visible */
+    #detail-box .detail-actions { display: flex; gap: 6px; position: sticky; bottom: -1px; z-index: 5; background: var(--surface); padding: 10px 0; border-top: 1px solid var(--border); }
+    #detail-box .detail-actions button { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 2px; font-size: .78em; line-height: 1.15; }
+    /* cadres photo vides : petits boutons */
+    #detail-box button.fd-vig { width: auto; height: auto; min-height: 40px; padding: 6px 12px; }
+    #detail-box button.fd-vig br { display: none; }
+    /* grand écran : couverture à gauche, informations à droite */
+    @media (min-width: 800px) {
+      #detail-box { max-width: 900px; display: grid; grid-template-columns: 260px minmax(0, 1fr); column-gap: 24px; row-gap: 0; align-content: start; }
+      #detail-box > * { grid-column: 2; }
+      #detail-box > .detail-top { display: contents; }
+      #detail-box > .detail-top > :first-child { grid-column: 1; grid-row: 1 / span 30; width: 260px; align-self: start; }
+      #detail-box > .detail-top > :last-child { grid-column: 2; }
+    }
+    /* animations */
+    button:active { transform: scale(.96); }
+    button { transition: transform .12s; }
+    #detail-modal:not(.hidden) #detail-box { animation: monte .28s ease-out; }
+    .fd-t { animation: apparait .25s both; animation-delay: var(--d); }
+    #rafale-log > :first-child { animation: tombe .35s ease-in; }
+    #coche { position: fixed; left: 50%; top: 40%; width: 96px; height: 96px; margin-left: -48px; border-radius: 50%; background: var(--green); color: #fff; font-size: 56px; display: flex; align-items: center; justify-content: center; z-index: 9999; pointer-events: none; animation: coche .8s both; }
+    #squelette { position: fixed; left: 12px; right: 12px; bottom: 90px; max-width: 420px; margin: auto; z-index: 9998; pointer-events: none; display: flex; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+    #squelette i { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--surface2) 25%, var(--border) 50%, var(--surface2) 75%) 0 0 / 200% 100%; animation: reflet 1.1s linear infinite; }
+    @keyframes monte { from { transform: translateY(60px); opacity: 0; } }
+    @keyframes apparait { from { opacity: 0; transform: scale(.5); } }
+    @keyframes tombe { from { opacity: 0; transform: translateY(-40px); } }
+    @keyframes coche { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.1); } 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+    @keyframes reflet { to { background-position: -200% 0; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } #coche { display: none; } }
+  </style>
 </head>
 <body>
 
@@ -3711,7 +3750,7 @@
       const total = totalConnu(i.nom) || 0;
       const fin = Math.min(499, Math.max(total, i.num || 0, ...nums));
       let cases = '';
-      for (let n = 1; n <= fin; n++) cases += `<span class="fd-t${n === i.num ? ' ici' : nums.has(n) ? ' ok' : ''}" title="Tome ${n} : ${nums.has(n) ? 'dans le stock' : 'manquant'}">${n}</span>`;
+      for (let n = 1; n <= fin; n++) cases += `<span class="fd-t${n === i.num ? ' ici' : nums.has(n) ? ' ok' : ''}" style="--d:${n === i.num ? 700 : Math.min(n, 30) * 20}ms" title="Tome ${n} : ${nums.has(n) ? 'dans le stock' : 'manquant'}">${n}</span>`;
       const texte = (i.num != null ? `Tome ${i.num}` : 'Numéro non renseigné') + (total ? ` sur ${total}` : ', total non saisi');
       return `<div class="fd-tome">${texte}</div>` +
         `<button type="button" class="fd-frise" onclick="fermerDetail();ouvrirSeries('${echapperHtml(i.cle).replace(/&#39;/g, "\\'")}')" aria-label="${echapperHtml(texte)}, voir la série">${cases}</button>` +
@@ -5257,5 +5296,45 @@
       window._toastTimer = setTimeout(() => { st.style.display = 'none'; }, 5000);
     }
   </script>
+<script>
+(() => {
+  const P = {
+    '🏠': '<path d="M3 11l9-8 9 8M5 10v10h14V10"/>', '➕': '<path d="M12 5v14M5 12h14"/>', '🔄': '<path d="M4 9a8 8 0 0114-3l2 2M20 4v4h-4M20 15a8 8 0 01-14 3l-2-2M4 20v-4h4"/>',
+    '📖': '<path d="M12 6c-2-2-6-2-9-1v14c3-1 7-1 9 1 2-2 6-2 9-1V5c-3-1-7-1-9 1zm0 0v14"/>', '🗄': '<path d="M4 4h16v16H4zM4 12h16M10 8h4M10 16h4"/>', '📚': '<path d="M5 4v16M10 4v16M14 5l5 15"/>',
+    '🛒': '<path d="M3 4h2l2 11h11l2-8H6M9 20h.01M17 20h.01"/>', '📤': '<path d="M12 15V4M8 8l4-4 4 4M4 15v5h16v-5"/>', '📥': '<path d="M12 4v11M8 11l4 4 4-4M4 15v5h16v-5"/>',
+    '✏': '<path d="M4 20l1-5L16 4l4 4L9 19z"/>', '📷': '<path d="M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z"/>', '🗑': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    '🔎': '<path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"/>', '✖': '<path d="M6 6l12 12M18 6L6 18"/>' };
+  P['🔍'] = P['🔎']; P['❌'] = P['✕'] = P['✖'];
+  const svg = e => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${P[e]}</svg>`;
+  document.querySelectorAll('.tab .ti').forEach(s => { const e = s.textContent.replace(/\uFE0F/g, '').trim(); if (P[e]) s.innerHTML = svg(e); });
+  function habiller() {
+    document.querySelectorAll('#detail-box button:not([data-vu])').forEach(b => {
+      b.dataset.vu = '1';
+      const t = b.textContent.replace(/\uFE0F/g, '').trim(), e = Object.keys(P).find(k => t.startsWith(k));
+      if (/Prêter|Retour/.test(t)) b.dataset.role = 'principal';
+      if (/Supprimer|🗑/.test(t + (b.getAttribute('aria-label') || ''))) b.dataset.role = 'danger';
+      if (e) { const reste = t.slice(e.length).trim(); b.innerHTML = svg(e) + ' <span></span>'; b.lastChild.textContent = reste; if (!reste && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'Action'); }
+      else if (/^Fermer/.test(t)) b.innerHTML = svg('✖') + ' <span>Fermer</span>';
+    });
+  }
+  new MutationObserver(habiller).observe(document.getElementById('detail-box'), { childList: true, subtree: true });
+  // coche et vibration après une réussite, silhouette pendant une recherche
+  const message = afficherMessage;
+  afficherMessage = function (texte) {
+    message.apply(this, arguments);
+    document.getElementById('squelette')?.remove();
+    const t = String(texte);
+    if (t.startsWith('⏳')) {
+      const s = document.createElement('div'); s.id = 'squelette';
+      s.innerHTML = '<i style="width:56px;height:78px"></i><div style="flex:1;display:grid;gap:10px;align-content:center"><i style="height:14px"></i><i style="height:12px;width:70%"></i><i style="height:12px;width:45%"></i></div>';
+      document.body.appendChild(s); setTimeout(() => s.remove(), 12000);
+    } else if (t.startsWith('✅')) {
+      document.getElementById('coche')?.remove();
+      const c = document.createElement('div'); c.id = 'coche'; c.textContent = '✓'; document.body.appendChild(c); setTimeout(() => c.remove(), 900);
+      if (navigator.vibrate) navigator.vibrate(60);
+    }
+  };
+})();
+</script>
 </body>
 </html>
