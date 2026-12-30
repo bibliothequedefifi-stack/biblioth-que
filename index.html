@@ -830,6 +830,7 @@
     <button class="tab" id="tab-biblio" onclick="switchTab('biblio')"><span class="ti">🗄️</span><span>Biblio</span></button>
     <button class="tab" id="tab-series" onclick="switchTab('series')"><span class="ti">📚</span><span>Séries</span></button>
     <button class="tab" id="tab-envies" onclick="switchTab('envies')"><span class="ti">🛒</span><span>À acheter</span></button>
+      <button class="tab" id="tab-export" onclick="switchTab('export')"><span class="ti">📤</span><span>Export</span></button>
   </div>
 
   <!-- ACCUEIL -->
@@ -968,7 +969,7 @@
     <div class="stats-ligne"><b id="stat-total">-</b> articles · <b id="stat-dispo">-</b> en stock · <b id="stat-prete" class="stat-prete-n">-</b> prêtés</div>
 
     <button class="btn-refresh" onclick="chargerStock()">🔄 Actualiser la liste depuis Google Sheets</button>
-    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="ecriture" onclick="completerFiches()">🔍 Compléter les fiches</button><button type="button" onclick="ouvrirPdf('catalogue')">📄 Exporter en PDF</button></div>
+    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="ecriture" onclick="completerFiches()">🔍 Compléter les fiches</button></div>
 
     <div class="filters filters-libres">
       <div id="index-az" class="hidden" aria-label="Index alphabétique"></div>
@@ -1399,10 +1400,11 @@
     </details>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
       <b id="envies-compte">Ma liste</b>
-      <button type="button" class="mini-btn" onclick="ouvrirPdf('envies')">📄 PDF</button>
+      <label style="font-weight:normal;"><input type="checkbox" id="envie-tout" onchange="envieToutCocher(this.checked)" style="width:auto;"> Tout cocher</label>
     </div>
     <input type="search" id="envie-recherche" placeholder="🔍 Filtrer ma liste…" oninput="filtrerEnvies()" style="margin-top:8px;">
     <div id="envies-liste"></div>
+      <button type="button" class="action-btn" onclick="preparerCommande()">✉️ Préparer le mail de commande</button>
     <p id="envies-note" class="info-note hidden"></p>
   </div>
 
@@ -1411,11 +1413,10 @@
     <div class="bd-modal-box" id="series-box"></div>
   </div>
 
-  <!-- EXPORT PDF -->
-  <div id="pdf-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerPdf()">
-    <div class="bd-modal-box">
-      <h3 style="margin:0 0 4px;color:var(--text);">📄 Exporter en PDF</h3>
-      <label>Contenu</label>
+  <!-- ONGLET EXPORT -->
+<div id="view-export" class="card hidden">
+<h3 style="margin:0 0 4px;color:var(--text);">📤 Exporter</h3>
+<label>Contenu</label>
       <select id="pdf-contenu" onchange="majPdfChoix()">
         <option value="catalogue">Catalogue complet</option>
         <option value="prete">Seulement les articles prêtés</option>
@@ -1426,15 +1427,13 @@
       <div id="pdf-bloc-catalogue">
         <label>Type de support</label><select id="pdf-type"></select>
         <label>Tri</label>
-        <select id="pdf-tri"><option value="titre">Titre (A-Z)</option><option value="zone">Zone</option><option value="type">Type puis titre</option><option value="auteur">Auteur (A-Z)</option></select>
+        <select id="pdf-tri"><option value="serie">Série puis tome</option><option value="editeur">Éditeur</option><option value="annee">Année</option><option value="titre" selected>Titre (A-Z)</option><option value="zone">Zone</option><option value="type">Type puis titre</option><option value="auteur">Auteur (A-Z)</option></select>
       </div>
-      <div class="bd-modal-btns">
-        <button style="background:#27ae60;" id="btn-pdf" onclick="genererPdf()">📄 Générer le PDF</button>
-        <button style="background:#7f8c8d;" onclick="fermerPdf()">Annuler</button>
-      </div>
-      <p class="info-note">Les caractères non latins (japonais, emoji…) ne s'impriment pas dans le PDF.</p>
+      <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste (titre, auteur, zone)</option></select>
+<button type="button" class="action-btn" id="btn-pdf" onclick="genererPdf()">📄 Générer le PDF</button>
+<p class="info-note">Les caractères non latins (japonais, emoji…) ne s'impriment pas dans le PDF.</p>
     </div>
-  </div>
+  
   <div id="reco-modal" class="bd-modal hidden" onclick="if (event.target === this) fermerReco()">
     <div class="bd-modal-box" id="reco-box"></div>
   </div>
@@ -4263,6 +4262,19 @@
       envies = envies.filter(e => e.id !== id); ecrireJson('bd_envies', envies); renderEnvies();
       envoyerAuSheet({ action: 'envie_supprimer', id }).then(r => { if (!r || r.status !== 'succes') throw 0; }).catch(() => { const s = lireJson('bd_envies_suppr', []); s.push(id); ecrireJson('bd_envies_suppr', s); });
     }
+    const envieCoches = new Set();
+    function envieToutCocher(oui) {
+      const fq = normTxt(document.getElementById('envie-recherche').value || '');
+      envies.filter(e => !fq || normTxt([e.titre, e.auteur, e.type, e.note, e.isbn, e.serie].join(' ')).includes(fq)).forEach(e => oui ? envieCoches.add(e.id) : envieCoches.delete(e.id));
+      renderEnvies();
+    }
+    function preparerCommande() {
+      const l = envies.filter(e => envieCoches.has(e.id));
+      if (!l.length) { alert('Cochez au moins un article à commander.'); return; }
+      const lignes = l.map(e => '- ' + [e.titre || '?', e.serie ? e.serie + (e.tome ? ' tome ' + e.tome : '') : '', e.auteur, e.isbn && !estCodeInterne(e.isbn) ? 'ISBN ' + e.isbn : ''].filter(Boolean).join(', '));
+      const corps = `Bonjour,\n\nJe souhaite commander :\n\n${lignes.join('\n')}\n\nMerci de me confirmer la disponibilité, le prix et le délai.\n\nCordialement`;
+      window.location.href = `mailto:?subject=${encodeURIComponent('Commande de ' + l.length + ' article(s)')}&body=${encodeURIComponent(corps)}`;
+    }
     function renderEnvies() {
       if (typeof majAccueil === 'function' && stockCache.length) majAccueil();
       document.getElementById('envies-compte').textContent = envies.length ? `Ma liste (${envies.length})` : 'Ma liste';
@@ -4272,7 +4284,7 @@
       if (fq) document.getElementById('envies-compte').textContent = `Ma liste (${vues.length}/${envies.length})`;
       c.innerHTML = vues.length ? vues.map(e => {
         const t = TYPES.includes(e.type) ? e.type : '';
-        return `<div class="envie-ligne"><div class="txt" onclick="envieEditer('${e.id}')" title="Toucher pour compléter la fiche"><div class="t">${t ? TYPE_ICONES[t] + ' ' : ''}${echapperHtml(e.titre || e.isbn || '?')}</div>` +
+        return `<div class="envie-ligne"><input type="checkbox" style="width:22px;height:22px;flex:none;" aria-label="Commander" ${envieCoches.has(e.id) ? 'checked' : ''} onchange="this.checked ? envieCoches.add('${e.id}') : envieCoches.delete('${e.id}')"><div class="txt" onclick="envieEditer('${e.id}')" title="Toucher pour compléter la fiche"><div class="t">${t ? TYPE_ICONES[t] + ' ' : ''}${echapperHtml(e.titre || e.isbn || '?')}</div>` +
           `<div class="s">${echapperHtml([e.serie ? e.serie + (e.tome ? ' · tome ' + e.tome : '') : '', e.auteur, e.note, e.isbn].filter(Boolean).join(' · ') || 'Toucher pour compléter')}</div></div>` +
           `<button type="button" class="mini-btn vert" onclick="envieAchetee_('${e.id}')">✅ Acheté</button>` +
           `<button type="button" class="mini-btn" onclick="envieSupprimer('${e.id}', true)" aria-label="Retirer">🗑</button></div>`;
@@ -4425,7 +4437,7 @@
       let h = `<div class="ser-tools">` +
         `<button type="button" class="${seriesFiltre === 'toutes' ? 'on' : ''}" onclick="seriesFiltre='toutes';renderSeries()">Toutes (${gs.length})</button>` +
         `<button type="button" class="${seriesFiltre === 'incompletes' ? 'on' : ''}" onclick="seriesFiltre='incompletes';renderSeries()">Incomplètes (${inc.length})</button>` +
-        `<button type="button" onclick="ouvrirPdf('series')">📄 PDF</button></div>` +
+        `</div>` +
         `<p class="info-note" style="margin:0 0 8px;">Le nom de la série, le n° de tome et le nombre d'articles se saisissent dans la fiche de l'article. Touchez une série pour voir ses tomes.</p>`;
       if (anciennes) h += `<div class="info-note" style="margin:0 0 8px;background:#fff6e0;">🧹 ${anciennes} fiche${anciennes > 1 ? 's' : ''} ancienne${anciennes > 1 ? 's' : ''} ont encore nom et numéro dans le même champ. <button type="button" class="ecriture" onclick="migrerSeries()" style="margin-left:6px;">Séparer automatiquement</button></div>`;
       if (!liste.length) h += fq ? '<p class="info-note">Aucune série ne correspond à la recherche.</p>' : '<p class="info-note">Aucune série à afficher.</p>';
@@ -4542,13 +4554,12 @@
     }
 
     // ---------- 6. Export PDF ----------
-    function ouvrirPdf(contenu) {
-      document.getElementById('pdf-type').innerHTML = '<option value="tous">Tous les types</option>' + TYPES.map(t => `<option>${t}</option>`).join('');
-      document.getElementById('pdf-contenu').value = contenu || 'catalogue';
+    function preparerExport() {
+      const s = document.getElementById('pdf-type'), v = s.value;
+      s.innerHTML = '<option value="tous">Tous les types</option>' + TYPES.map(t => `<option>${t}</option>`).join('');
+      if (v) s.value = v;
       majPdfChoix();
-      document.getElementById('pdf-modal').classList.remove('hidden');
     }
-    function fermerPdf() { document.getElementById('pdf-modal').classList.add('hidden'); }
     function majPdfChoix() {
       const c = document.getElementById('pdf-contenu').value;
       document.getElementById('pdf-bloc-catalogue').style.display = (c === 'catalogue' || c === 'prete' || c === 'a_ranger') ? 'block' : 'none';
@@ -4577,12 +4588,17 @@
       if (tri === 'zone') l.sort(cmp(b => b.zone || '~'));
       else if (tri === 'type') l.sort((a, b) => cmp(x => x.type)(a, b) || cmp(x => x.titre)(a, b));
       else if (tri === 'auteur') l.sort(cmp(b => b.auteur));
+      else if (tri === 'editeur') l.sort(cmp(b => b.editeur));
+      else if (tri === 'annee') l.sort(cmp(b => b.annee));
+      else if (tri === 'serie') l.sort((a, b) => cmp(x => x.serie || '~')(a, b) || cmp(x => String(x.tome || ''))(a, b) || cmp(x => x.titre)(a, b));
       else l.sort(cmp(b => b.titre));
       const parType = {}; l.forEach(b => { const t = TYPES.includes(b.type) ? b.type : 'Non classé'; parType[t] = (parType[t] || 0) + 1; });
       const titre = { catalogue: 'Catalogue de la bibliothèque', prete: 'Articles prêtés', a_ranger: 'Articles à ranger' }[c];
       return { titre, resume: `${l.length} article(s) · ${Object.entries(parType).map(([k, v]) => `${k} ${v}`).join(' · ')} · ${date}`,
-        colonnes: ['Titre', 'Auteur / Artiste', 'Type', 'Série', 'Zone', 'Statut', 'Ticket'],
-        lignes: l.map(b => [b.titre, b.auteur, b.type, libelleSerie(b), b.zone, b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock', lienSur(b.ticket) ? 'oui' : '']) };
+        ...(document.getElementById('pdf-version').value === 'liste'
+        ? { colonnes: ['Titre', 'Auteur / Artiste', 'Zone'], lignes: l.map(b => [b.titre, b.auteur, b.zone]) }
+        : { colonnes: ['Titre', 'Auteur / Artiste', 'Éditeur', 'Année', 'Type', 'Série', 'Pages', 'Format', 'Code-barres', 'Zone', 'Statut', 'Commentaire'],
+            lignes: l.map(b => [b.titre, b.auteur, b.editeur, b.annee, b.type, libelleSerie(b), b.pages, b.format, estCodeInterne(b.isbn) ? '' : b.isbn, b.zone, b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock', b.commentaire]) }) };
     }
     function chargerScript(src) {
       return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Impossible de télécharger le module de lecture de texte (connexion internet nécessaire la première fois).')); document.head.appendChild(s); });
@@ -4594,10 +4610,15 @@
     async function genererPdf() {
       if (!stockCharge && document.getElementById('pdf-contenu').value !== 'envies') await assurerStock();
       const d = donneesPdf();
+      const contenu = document.getElementById('pdf-contenu').value;
+      if (document.getElementById('pdf-version').value === 'liste' && (contenu === 'series' || contenu === 'envies')) {
+        const garde_ = contenu === 'series' ? [0, 3] : [0, 1];
+        d.colonnes = garde_.map(i => d.colonnes[i]); d.lignes = d.lignes.map(r => garde_.map(i => r[i]));
+      }
       if (!d.lignes.length) { alert('Rien à exporter avec ce choix.'); return; }
       const btn = document.getElementById('btn-pdf'); btn.disabled = true; btn.textContent = '⏳ Création…';
       try {
-        try { await chargerJsPdf(); } catch (e) { fermerPdf(); imprimerSecours(d); return; }
+        try { await chargerJsPdf(); } catch (e) { imprimerSecours(d); return; }
         const doc = new window.jspdf.jsPDF({ orientation: d.colonnes.length > 4 ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
         const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
         doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(37, 52, 79); doc.text(latin(d.titre), 14, 16);
@@ -4610,7 +4631,6 @@
         for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(130); doc.text(`Page ${i} / ${n}`, W - 14, H - 7, { align: 'right' }); }
         const nom = latin(d.titre).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + new Date().toISOString().slice(0, 10) + '.pdf';
         doc.save(nom);
-        fermerPdf();
         afficherMessage('✅ PDF créé : ' + nom, '#d4edda', '#155724');
       } catch (e) {
         afficherMessage('❌ Impossible de créer le PDF : ' + e.message, '#f8d7da', '#721c24');
@@ -4980,15 +5000,16 @@
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById('tab-' + (tab === 'rafale' ? 'ajout' : tab)).classList.add('active');
       
-      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', envies: 'view-envies' };
+      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', envies: 'view-envies', export: 'view-export' };
       Object.keys(vues).forEach(k => document.getElementById(vues[k]).classList.toggle('hidden', tab !== k));
       { const v = document.getElementById(vues[tab]); if (v) { v.classList.remove('vue-entree'); void v.offsetWidth; v.classList.add('vue-entree'); } }
-      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series');
+      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series' || tab === 'export');
       document.getElementById('status').style.display = 'none';
       afficherIndexAz();
 
       if (tab === 'pret') renderPrets();
       if (tab === 'biblio') majBadgesModules();
+      if (tab === 'export') { preparerExport(); assurerStock(); chargerTotauxSerie(); }
       if (tab === 'envies') { chargerEnvies(); assurerStock(); }
       if (tab === 'series') { renderSeries(); assurerStock().then(() => { if (ongletActif === 'series') renderSeries(); }); chargerTotauxSerie().then(ok => { if (ok && ongletActif === 'series') renderSeries(); }); }
       if (tab === 'rafale') { assurerStock().then(majEtatRafale); majEtatRafale(); }
