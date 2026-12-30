@@ -380,6 +380,8 @@
     .fd-t.ok { border: 1px solid var(--accent); color: var(--text); }
     .fd-t.ici { border: 1px solid var(--accent); background: var(--accent); color: #111; font-weight: 800; }
     .fd-legende { font-size: .85em; color: var(--muted); margin-bottom: 8px; }
+    #detail-box .fd-vig-actions { display: flex; gap: 4px; margin-top: 4px; }
+    #detail-box .fd-vig-actions button { flex: 1; width: auto; margin: 0; min-height: 36px; }
     .fd-vigs { display: flex; gap: 12px; margin: 12px 0; }
     #detail-box .fd-vig { width: 100px; height: 140px; margin: 0; padding: 4px; border: 1px dashed var(--border); border-radius: 6px; background: var(--surface2); color: var(--text); font-size: .85em; overflow: hidden; }
     .fd-vig img { width: 100%; height: 100%; object-fit: cover; }
@@ -984,6 +986,12 @@
     <div class="stats-ligne"><b id="stat-total">-</b> articles · <b id="stat-dispo">-</b> en stock · <b id="stat-prete" class="stat-prete-n">-</b> prêtés</div>
 
     <button class="btn-refresh" onclick="chargerStock()">🔄 Actualiser la liste depuis Google Sheets</button>
+<details class="ecriture" ontoggle="if (this.open) listerOrthographes()" style="margin-bottom:10px;"><summary>🪄 Harmoniser les noms (séries, auteurs)</summary>
+      <select id="har-champ" onchange="listerOrthographes()"><option value="serie">Séries</option><option value="auteur">Auteurs</option></select>
+      <div id="har-liste" style="max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:8px;"></div>
+      <input type="text" id="har-nom" placeholder="Nom correct">
+      <button type="button" class="action-btn" onclick="harmoniser(this)">Appliquer</button>
+    </details>
     <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="ecriture" onclick="completerFiches()">🔍 Compléter les fiches</button></div>
 
     <div class="filters filters-libres">
@@ -1435,6 +1443,7 @@
       <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste courte</option><option value="vignette">Vignettes (couverture et toutes les informations)</option></select>
       
       <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="choisir('catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisir('catalogue', 'auteur')">✍️ Auteur</button><button type="button" onclick="choisir('catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="choisir('catalogue', 'serie')">📚 Série</button><button type="button" onclick="choisir('catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="choisir('catalogue', 'annee')">📅 Année</button><button type="button" onclick="choisir('catalogue', 'zone')">📍 Zone</button><button type="button" onclick="choisir('catalogue', 'type')">💿 Type</button><button type="button" onclick="choisir('catalogue', 'format')">📐 Format</button></div>
+      <h4>Sauvegarde</h4><button type="button" class="action-btn" onclick="exporterCSV()">💾 Tout le catalogue en CSV (tableur)</button>
       <h4>Autres listes</h4><div class="exp-grille"><button type="button" onclick="choisir('prete', 'titre')">📤 Prêtés</button><button type="button" onclick="choisir('a_ranger', 'titre')">📦 À ranger</button><button type="button" onclick="choisir('series', 'titre')">🧩 Tomes manquants</button><button type="button" onclick="choisir('envies', 'titre')">🛒 À acheter</button></div>
       <div id="exp-choix" class="hidden">
         <h4 id="exp-titre"></h4>
@@ -3025,7 +3034,7 @@
         const jt = j === null ? '? j' : j === 0 ? "aujourd'hui" : j === 1 ? '1 jour' : j + ' jours';
         const z = (b.zone || '').replace(/'/g, "\\'");
         return `<div class="pret-ligne" onclick="ouvrirDetail('${b.isbn}', '${z}')"><div class="pl-t"><b>${echapperHtml(b.titre || 'Sans titre')}</b><span>à ${echapperHtml(b.emprunteur || '?')}${b.date ? ' · depuis le ' + echapperHtml(formaterDate(b.date)) : ''}</span></div><div class="pl-j ${cl}">${jt}</div><button type="button" class="mini-btn ecriture" onclick="event.stopPropagation(); ouvrirEditionBD('${b.isbn}', '${z}'); choisirMouvement('entree')">📥 Retour</button></div>`;
-      }).join('') + '<hr style="border:0;border-top:1px solid var(--border);margin:12px 0;"><h3 class="pret-titre">Nouveau mouvement</h3>';
+      }).join('') + '<hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">';
     }
     // ----- Ajout rapide après un scan -----
     function tenterAjoutRapide() {
@@ -3708,6 +3717,67 @@
         `<button type="button" class="fd-frise" onclick="fermerDetail();ouvrirSeries('${echapperHtml(i.cle).replace(/&#39;/g, "\\'")}')" aria-label="${echapperHtml(texte)}, voir la série">${cases}</button>` +
         `<div class="fd-legende">${nums.size} tome${nums.size > 1 ? 's' : ''} dans votre stock</div>`;
     }
+    async function enregistrerChamps(bd, maj) {
+      const err = verifierReponse(await envoyerAuSheet({ action: 'modifier', isbn: bd.isbn, zoneActuelle: bd.zone || '', ...champsFiche(bd, bd.zone || ''), ...maj }));
+      if (err) throw new Error(err);
+    }
+    async function supprimerVignette(kind) {
+      const bd = detailBd; if (!bd || !confirm('Supprimer cette photo de la fiche ?')) return;
+      try {
+        await enregistrerChamps(bd, { effacerPhoto: kind });
+        bd[kind === 'dos' ? 'photoDos' : 'photoExtrait'] = '';
+        ouvrirDetail(bd.isbn, bd.zone || '');
+      } catch (e) { afficherMessage('❌ Suppression impossible', '#f8d7da', '#721c24'); }
+    }
+    // 2 : suggestions pendant la saisie des auteurs et des séries
+    document.addEventListener('focusin', e => {
+      const t = e.target, champ = /(auteur)$/.test(t.id) ? 'auteur' : /serie$/.test(t.id) ? 'serie' : '';
+      if (!champ || t.tagName !== 'INPUT') return;
+      let dl = document.getElementById('dl-' + champ);
+      if (!dl) { dl = document.createElement('datalist'); dl.id = 'dl-' + champ; document.body.appendChild(dl); }
+      dl.innerHTML = [...valeursStock(champ).keys()].sort((a, b) => a.localeCompare(b, 'fr')).map(v => `<option value="${echapperHtml(v)}">`).join('');
+      t.setAttribute('list', dl.id);
+    });
+    function valeursStock(champ) {
+      const m = new Map();
+      stockCache.forEach(b => { const v = String(b[champ] || '').trim(); if (v) m.set(v, (m.get(v) || 0) + 1); });
+      return m;
+    }
+    // 2 : fusionner plusieurs orthographes en une seule
+    async function listerOrthographes() {
+      const champ = document.getElementById('har-champ').value, liste = document.getElementById('har-liste');
+      await assurerStock();
+      liste.innerHTML = [...valeursStock(champ)].sort((a, b) => a[0].localeCompare(b[0], 'fr', { sensitivity: 'base' }))
+        .map(([v, n]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:normal;"><input type="checkbox" style="width:20px;height:20px;flex:none;margin:0;" value="${echapperHtml(v)}">${echapperHtml(v)} (${n})</label>`).join('') || 'Rien à harmoniser.';
+    }
+    async function harmoniser(btn) {
+      const champ = document.getElementById('har-champ').value, nom = document.getElementById('har-nom').value.trim();
+      const coches = new Set([...document.querySelectorAll('#har-liste input:checked')].map(c => c.value));
+      const cibles = stockCache.filter(b => coches.has(String(b[champ] || '').trim()) && String(b[champ]).trim() !== nom);
+      if (!nom || !cibles.length) { alert('Cochez les orthographes à remplacer et écrivez le nom correct.'); return; }
+      if (!confirm(`Remplacer par « ${nom} » sur ${cibles.length} fiche(s) ?`)) return;
+      btn.disabled = true; let ok = 0;
+      for (const bd of cibles) {
+        btn.textContent = `⏳ ${ok + 1} / ${cibles.length}`;
+        try { await enregistrerChamps(bd, { [champ]: nom }); bd[champ] = nom; ok++; } catch (e) { break; }
+      }
+      btn.disabled = false; btn.textContent = 'Appliquer';
+      alert(`${ok} fiche(s) corrigée(s) sur ${cibles.length}.`);
+      await listerOrthographes(); filtrerStock();
+    }
+    // 6 : tout le catalogue en CSV
+    async function exporterCSV() {
+      await assurerStock();
+      if (!stockCache.length) { alert('Le stock est vide ou non chargé.'); return; }
+      const cols = ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'tome', 'annee', 'type', 'pages', 'format', 'zone', 'statut', 'emprunteur', 'date', 'commentaire', 'commentaire2', 'commentaire3', 'resume', 'couverture', 'ticket', 'extrait', 'photoExtrait', 'photoDos'];
+      // l'apostrophe empêche un tableur d'interpréter le texte comme une formule
+      const cel = v => { let s = String(v == null ? '' : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+      const csv = '\ufeff' + [cols, ...stockCache.map(b => cols.map(c => b[c]))].map(r => r.map(cel).join(';')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'vifiboquethe.csv'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
     function ouvrirDetail(isbn, zone) {
       const bd = trouverBD(isbn, zone); if (!bd) return;
       detailBd = bd;
@@ -3726,7 +3796,7 @@
       const chip = x => x ? `<span class="fd-chip">${x}</span>` : '';
       const E = echapperHtml;
       const vignette = (kind, url, nom) => lienSur(url)
-        ? `<a class="fd-vig" href="${E(lienSur(url))}" target="_blank" rel="noopener"><img src="${E(lienSur(url))}" alt="${nom}"></a>`
+        ? `<div><a class="fd-vig" style="display:block;" href="${E(lienSur(url))}" target="_blank" rel="noopener"><img src="${E(lienSur(url))}" alt="${nom}"></a><div class="ecriture fd-vig-actions"><button type="button" onclick="photoExistante('${kind}')" aria-label="Remplacer : ${nom}">🔄</button><button type="button" onclick="supprimerVignette('${kind}')" aria-label="Supprimer : ${nom}">🗑</button></div></div>`
         : `<button type="button" class="fd-vig ecriture" onclick="photoExistante('${kind}')">📷<br>${nom}</button>`;
       document.getElementById('detail-box').innerHTML =
         `<div class="detail-top">${cover}<div style="min-width:0;">` +
