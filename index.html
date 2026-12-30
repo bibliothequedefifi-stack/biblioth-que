@@ -1481,7 +1481,7 @@
 <input type="hidden" id="pdf-contenu"><input type="hidden" id="pdf-tri">
       <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste courte</option><option value="vignette">Vignettes (couverture et toutes les informations)</option></select>
       
-      <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="choisir('catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisir('catalogue', 'auteur')">✍️ Auteur</button><button type="button" onclick="choisir('catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="choisir('catalogue', 'serie')">📚 Série</button><button type="button" onclick="choisir('catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="choisir('catalogue', 'annee')">📅 Année</button><button type="button" onclick="choisir('catalogue', 'zone')">📍 Zone</button><button type="button" onclick="choisir('catalogue', 'type')">💿 Type</button><button type="button" onclick="choisir('catalogue', 'format')">📐 Format</button></div>
+      <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="choisir('catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisir('catalogue', 'auteur')">✍️ Auteur</button><button type="button" onclick="choisir('catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="choisir('catalogue', 'serie')">📚 Série</button><button type="button" onclick="choisir('catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="choisir('catalogue', 'annee')">📅 Année</button><button type="button" onclick="choisir('catalogue', 'zone')">📍 Zone</button><button type="button" onclick="choisir('catalogue', 'type')">💿 Type</button><button type="button" onclick="choisir('catalogue', 'format')">📐 Format</button><button type="button" onclick="choisir('catalogue', 'note')">⭐ Note</button><button type="button" onclick="choisir('catalogue', 'lu')">📖 Lecture</button><button type="button" onclick="choisir('catalogue', 'prix')">🧾 Prix</button><button type="button" onclick="choisir('catalogue', 'etat')">👁 État</button><button type="button" onclick="choisir('catalogue', 'eo')">🔑 Édition originale</button></div>
       <h4>Sauvegarde</h4><button type="button" class="action-btn" onclick="dossierAssurance()">📄 Dossier d’assurance (PDF)</button><button type="button" class="action-btn" onclick="exporterCSV()">💾 Tout le catalogue en CSV (tableur)</button>
       <h4>Autres listes</h4><div class="exp-grille"><button type="button" onclick="choisir('prete', 'titre')">📤 Prêtés</button><button type="button" onclick="choisir('a_ranger', 'titre')">📦 À ranger</button><button type="button" onclick="choisir('series', 'titre')">🧩 Tomes manquants</button><button type="button" onclick="choisir('envies', 'titre')">🛒 À acheter</button></div>
       <div id="exp-choix" class="hidden">
@@ -3808,7 +3808,7 @@
     async function exporterCSV() {
       await assurerStock();
       if (!stockCache.length) { alert('Le stock est vide ou non chargé.'); return; }
-      const cols = ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'tome', 'annee', 'type', 'pages', 'format', 'zone', 'statut', 'emprunteur', 'date', 'commentaire', 'commentaire2', 'commentaire3', 'resume', 'couverture', 'ticket', 'extrait', 'photoExtrait', 'photoDos'];
+      const cols = ['isbn', 'titre', 'auteur', 'editeur', 'serie', 'tome', 'annee', 'type', 'pages', 'format', 'zone', 'statut', 'emprunteur', 'date', 'commentaire', 'commentaire2', 'commentaire3', 'resume', 'couverture', 'ticket', 'extrait', 'photoExtrait', 'photoDos', 'lu', 'note', 'prix', 'etat', 'eo'];
       // l'apostrophe empêche un tableur d'interpréter le texte comme une formule
       const cel = v => { let s = String(v == null ? '' : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
       const csv = '\ufeff' + [cols, ...stockCache.map(b => cols.map(c => b[c]))].map(r => r.map(cel).join(';')).join('\r\n');
@@ -4707,15 +4707,23 @@
 
     // ---------- 6. Export PDF ----------
     const auteursDe = b => String(b.auteur || '').split(/\s*[,;\/&]\s*/).map(x => x.trim()).filter(Boolean);
-    const NOMS_TRI = { titre: 'Titres', auteur: 'Auteurs', editeur: 'Éditeurs', serie: 'Séries', commentaire: 'Commentaires', annee: 'Années', zone: 'Zones', type: 'Types', format: 'Formats', prete: 'Emprunteurs', a_ranger: 'Articles à ranger', series: 'Séries à suivre', envies: 'Articles à acheter' };
+    const NOMS_TRI = { titre: 'Titres', auteur: 'Auteurs', editeur: 'Éditeurs', serie: 'Séries', commentaire: 'Commentaires', annee: 'Années', zone: 'Zones', type: 'Types', format: 'Formats', note: 'Notes', lu: 'Lecture', prix: 'Prix', etat: 'États', eo: 'Édition originale', prete: 'Emprunteurs', a_ranger: 'Articles à ranger', series: 'Séries à suivre', envies: 'Articles à acheter' };
     const VIDE = '(non renseigné)';
     // valeurs d'une fiche pour le bouton choisi
+    const etoilesTexte = b => +b.note ? '★'.repeat(+b.note) + '☆'.repeat(5 - b.note) : '';
+    const prixTexte = b => b.prix ? b.prix + ' €' : '';
+    function valeurChamp(b, tri) {
+      if (tri === 'note') return etoilesTexte(b);
+      if (tri === 'prix') return prixTexte(b);
+      if (tri === 'eo') return b.eo === 'oui' ? 'Édition originale' : '';
+      return String(b[tri] || '').trim();
+    }
     function valeursExport(b, contenu, tri) {
       if (contenu === 'prete') return [b.emprunteur || VIDE];
       if (contenu !== 'catalogue' || tri === 'titre') return [b.titre || VIDE];
       if (tri === 'auteur') { const a = auteursDe(b); return a.length ? a : [VIDE]; }
       if (tri === 'commentaire') { const c = [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean); return c.length ? c : [VIDE]; }
-      return [String(b[tri] || '').trim() || VIDE];
+      return [valeurChamp(b, tri) || VIDE];
     }
     let choixExport = null;
     async function choisir(contenu, tri) {
@@ -4769,19 +4777,21 @@
       if (c === 'a_ranger') l = l.filter(b => !TYPES.includes(b.type) || !(b.zone || '').trim());
             if (window._sel && window._sel.contenu === c) l = l.filter(b => valeursExport(b, c, tri).some(v => window._sel.valeurs.has(v)));
       const cmp = (f) => (a, b) => (f(a) || '').toString().localeCompare((f(b) || '').toString(), 'fr', { sensitivity: 'base', numeric: true });
-      const cle = { titre: b => b.titre, auteur: b => b.auteur, editeur: b => b.editeur, serie: b => b.serie, commentaire: b => [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean).join(' / '), annee: b => b.annee, zone: b => b.zone, type: b => b.type, format: b => b.format }[tri] || (b => b.titre);
+      const cle = { titre: b => b.titre, auteur: b => b.auteur, editeur: b => b.editeur, serie: b => b.serie, commentaire: b => [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean).join(' / '), annee: b => b.annee, zone: b => b.zone, type: b => b.type, format: b => b.format, note: etoilesTexte, lu: b => b.lu, prix: prixTexte, etat: b => b.etat, eo: b => valeurChamp(b, 'eo') }[tri] || (b => b.titre);
       // ordre : valeur choisie (les vides à la fin), puis n° de tome pour les séries, puis titre
       l.sort((a, b) => (!cle(a) - !cle(b)) || cmp(cle)(a, b) || (tri === 'serie' ? cmp(x => String(x.tome || ''))(a, b) : 0) || cmp(x => x.titre)(a, b));
+      // note et prix : du plus élevé au plus bas
+      if (tri === 'note' || tri === 'prix') { const v = b => parseFloat(String(b[tri] || '').replace(',', '.')) || 0; l.sort((a, b) => v(b) - v(a)); }
       const parType = {}; l.forEach(b => { const t = TYPES.includes(b.type) ? b.type : 'Non classé'; parType[t] = (parType[t] || 0) + 1; });
       const titre = { catalogue: 'Catalogue de la bibliothèque', prete: 'Articles prêtés', a_ranger: 'Articles à ranger' }[c];
       return { articles: l, titre, resume: `${l.length} article(s) · ${Object.entries(parType).map(([k, v]) => `${k} ${v}`).join(' · ')} · ${date}`,
         ...(document.getElementById('pdf-version').value === 'liste'
         ? (() => {   // liste courte : titre, auteur, zone + la colonne qui sert au tri
-            const nom = { editeur: 'Éditeur', serie: 'Série', commentaire: 'Commentaire', annee: 'Année', type: 'Type', format: 'Format' }[tri];
-            return { colonnes: ['Titre', 'Auteur / Artiste', 'Zone', ...(nom ? [nom] : [])], lignes: l.map(b => [b.titre, b.auteur, b.zone, ...(nom ? [tri === 'serie' ? libelleSerie(b) : cle(b)] : [])]) };
+            const nom = { editeur: 'Éditeur', serie: 'Série', commentaire: 'Commentaire', annee: 'Année', type: 'Type', format: 'Format', note: 'Note', lu: 'Lecture', prix: 'Prix', etat: 'État', eo: 'Édition originale' }[tri];
+            return { colonnes: ['Titre', 'Auteur / Artiste', 'Zone', ...(nom ? [nom] : [])], lignes: l.map(b => [b.titre, b.auteur, b.zone, ...(nom ? [tri === 'serie' ? libelleSerie(b) : tri === 'note' ? (b.note && +b.note ? b.note + '/5' : '') : cle(b)] : [])]) };
           })()
-        : { colonnes: ['Titre', 'Auteur / Artiste', 'Éditeur', 'Année', 'Type', 'Série', 'Pages', 'Format', 'Code-barres', 'Zone', 'Statut', 'Commentaire'],
-            lignes: l.map(b => [b.titre, b.auteur, b.editeur, b.annee, b.type, libelleSerie(b), b.pages, b.format, estCodeInterne(b.isbn) ? '' : b.isbn, b.zone, b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock', [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean).join(' / ')]) }) };
+        : { colonnes: ['Titre', 'Auteur / Artiste', 'Éditeur', 'Année', 'Type', 'Série', 'Pages', 'Format', 'Code-barres', 'Zone', 'Statut', 'Commentaire', 'Lecture', 'Valeur'],
+            lignes: l.map(b => [b.titre, b.auteur, b.editeur, b.annee, b.type, libelleSerie(b), b.pages, b.format, estCodeInterne(b.isbn) ? '' : b.isbn, b.zone, b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock', [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean).join(' / '), [+b.note ? b.note + '/5' : '', b.lu].filter(Boolean).join(', '), [prixTexte(b), b.etat, b.eo === 'oui' ? 'EO' : ''].filter(Boolean).join(', ')]) }) };
     }
     function chargerScript(src) {
       return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Impossible de télécharger le module de lecture de texte (connexion internet nécessaire la première fois).')); document.head.appendChild(s); });
@@ -4826,6 +4836,7 @@
       const img = b.couverture || (b.isbn && !estCodeInterne(b.isbn) ? `https://covers.openlibrary.org/b/isbn/${b.isbn}-M.jpg?default=false` : '');
       const infos = [['Série', i ? i.nom + (i.num != null ? `, tome ${i.num}` : '') + (total ? ` sur ${total}` : '') : ''], ['Auteur', b.auteur], ['Éditeur', b.editeur], ['Année', b.annee], ['Type', b.type],
         ['Pages', b.pages], ['Format', b.format], ['Code-barres', estCodeInterne(b.isbn) ? '' : b.isbn], ['Zone', b.zone], ['Statut', b.statut === 'Prêté' ? 'Prêté à ' + (b.emprunteur || '?') : 'En stock'],
+        ['Note', etoilesTexte(b)], ['Lecture', b.lu], ['Prix', prixTexte(b)], ['État', b.etat], ['Édition originale', b.eo === 'oui' ? 'oui' : ''],
         ['Commentaire', [b.commentaire, b.commentaire2, b.commentaire3].filter(Boolean).join(' / ')], ['Ticket', lienSur(b.ticket) ? 'oui' : ''], ['Extrait', b.extrait], ['Présentation', b.resume]];
       return `<div class="vg"><div class="vg-img">${img ? `<img src="${E(img)}" alt="" onerror="this.remove()">` : ''}</div><div><h3>${E(b.titre || 'Sans titre')}</h3>` +
         infos.filter(x => x[1]).map(([k, v]) => `<div><b>${k} :</b> ${E(String(v))}</div>`).join('') + '</div></div>';
@@ -5417,7 +5428,7 @@
 
   // ---- accueil : que lire, prochains tomes, statistiques
   const bloc = document.createElement('div');
-  bloc.innerHTML = `<div class="exp-grille" style="margin-top:12px"><button type="button" data-a="lire">📖 Que lire ce soir ?</button><button type="button" data-a="tomes">🧩 Prochains tomes</button><button type="button" data-a="stats">📋 Statistiques</button></div><div id="plus-res" style="margin-top:10px;color:var(--text);background:var(--surface);border-radius:10px;padding:0 10px"></div>`;
+  bloc.innerHTML = `<div class="exp-grille" style="margin-top:12px"><button type="button" data-a="lire">📖 Que lire ce soir ?</button><button type="button" data-a="stats">📋 Statistiques</button></div><div id="plus-res" style="margin-top:10px;color:var(--text);background:var(--surface);border-radius:10px;padding:0 10px"></div>`;
   document.getElementById('view-accueil').appendChild(bloc);
   const res = () => document.getElementById('plus-res');
   const barres = (titre, champ) => {
@@ -5438,19 +5449,6 @@
       if (!l.length) { res().textContent = 'Aucun album non lu disponible.'; return; }
       const b = l[Math.floor(Math.random() * l.length)];
       ouvrirDetail(b.isbn, b.zone || '');
-    } else if (a === 'tomes') {
-      await chargerTotauxSerie();
-      const l = [];
-      construireSeries().forEach(g => {
-        const fin = totalConnu(g.nom) || Math.max(0, ...g.nums), manque = [];
-        for (let n = 1; n <= Math.min(fin, 499); n++) if (!g.nums.has(n)) manque.push(n);
-        if (g.nums.size && manque.length && manque.length <= 2) manque.forEach(n => l.push({ nom: g.nom, n }));
-      });
-      res().innerHTML = l.map((x, i) => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${E(x.nom)}, tome ${x.n}</span><button type="button" class="ecriture fd-chip" data-i="${i}">Ajouter à acheter</button></div>`).join('') || 'Aucune série à un ou deux albums de la fin.';
-      res().querySelectorAll('[data-i]').forEach(btn => btn.onclick = () => {
-        const x = l[btn.dataset.i];
-        if (envieAjouter({ isbn: '', titre: `${x.nom}, tome ${x.n}`, auteur: '', type: 'BD', note: '', serie: x.nom, tome: String(x.n) })) { btn.textContent = 'Ajouté'; btn.disabled = true; }
-      });
     } else {
       const total = stockCache.reduce((t, b) => t + euros(b.prix), 0);
       res().innerHTML = `<p><b>${stockCache.length}</b> articles, ${stockCache.filter(b => b.lu === 'Lu').length} lus, ${total.toFixed(2)} € de prix d'achat saisis</p>` + barres('Auteurs', 'auteur') + barres('Éditeurs', 'editeur') + barres('Années', 'annee') + places();
