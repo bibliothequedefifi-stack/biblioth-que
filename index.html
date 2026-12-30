@@ -1482,7 +1482,7 @@
       <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste courte</option><option value="vignette">Vignettes (couverture et toutes les informations)</option></select>
       
       <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="choisir('catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisir('catalogue', 'auteur')">✍️ Auteur</button><button type="button" onclick="choisir('catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="choisir('catalogue', 'serie')">📚 Série</button><button type="button" onclick="choisir('catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="choisir('catalogue', 'annee')">📅 Année</button><button type="button" onclick="choisir('catalogue', 'zone')">📍 Zone</button><button type="button" onclick="choisir('catalogue', 'type')">💿 Type</button><button type="button" onclick="choisir('catalogue', 'format')">📐 Format</button></div>
-      <h4>Sauvegarde</h4><button type="button" class="action-btn" onclick="exporterCSV()">💾 Tout le catalogue en CSV (tableur)</button>
+      <h4>Sauvegarde</h4><button type="button" class="action-btn" onclick="dossierAssurance()">📄 Dossier d’assurance (PDF)</button><button type="button" class="action-btn" onclick="exporterCSV()">💾 Tout le catalogue en CSV (tableur)</button>
       <h4>Autres listes</h4><div class="exp-grille"><button type="button" onclick="choisir('prete', 'titre')">📤 Prêtés</button><button type="button" onclick="choisir('a_ranger', 'titre')">📦 À ranger</button><button type="button" onclick="choisir('series', 'titre')">🧩 Tomes manquants</button><button type="button" onclick="choisir('envies', 'titre')">🛒 À acheter</button></div>
       <div id="exp-choix" class="hidden">
         <h4 id="exp-titre"></h4>
@@ -5372,6 +5372,102 @@
       const c = document.createElement('div'); c.id = 'coche'; c.textContent = '✓'; document.body.appendChild(c); setTimeout(() => c.remove(), 900);
       if (navigator.vibrate) navigator.vibrate(60);
     }
+  };
+})();
+</script>
+<script>
+(() => {
+  const E = echapperHtml;
+  const etoiles = n => [1, 2, 3, 4, 5].map(k => `<svg class="ic" viewBox="0 0 24 24" style="color:var(--accent);fill:${k <= n ? 'currentColor' : 'none'}"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.7l6.2-.9z"/></svg>`).join('');
+  const opts = (liste, v) => liste.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${o || 'Non renseigné'}</option>`).join('');
+  const euros = v => parseFloat(String(v || '').replace(',', '.')) || 0;
+
+  // ---- fiche : lecture et valeur (lecture seule, bouton pour modifier)
+  const ouvrir = ouvrirDetail;
+  ouvrirDetail = function (isbn, zone) {
+    ouvrir(isbn, zone);
+    const bd = detailBd, haut = document.querySelector('#detail-box .detail-top');
+    if (!bd || !haut) return;
+    let note = +bd.note || 0;
+    const s = document.createElement('div');
+    const infos = [bd.lu, bd.prix ? euros(bd.prix).toFixed(2) + ' €' : '', bd.etat, bd.eo === 'oui' ? 'Édition originale' : ''].filter(Boolean).map(E).join(' · ');
+    s.innerHTML = `<div style="margin-top:10px" aria-label="Note : ${note} sur 5">${etoiles(note)}</div><div>${infos}</div>
+      <button type="button" class="ecriture fd-chip">Ma lecture et valeur</button>
+      <div class="hidden"><label>Lecture</label><select data-k="lu">${opts(['', 'À lire', 'En cours', 'Lu'], bd.lu || '')}</select>
+      <label>Note</label><div class="notes" style="display:flex;gap:4px"></div>
+      <label>Prix d'achat (€)</label><input data-k="prix" inputmode="decimal" value="${E(bd.prix || '')}">
+      <label>État</label><select data-k="etat">${opts(['', 'Neuf', 'Très bon', 'Bon', 'Abîmé'], bd.etat || '')}</select>
+      <label><input type="checkbox" data-eo style="width:auto" ${bd.eo === 'oui' ? 'checked' : ''}> Édition originale</label>
+      <button type="button" class="fd-chip ok">Enregistrer</button></div>`;
+    haut.after(s);
+    const zoneNotes = s.querySelector('.notes');
+    const dessiner = () => {
+      zoneNotes.innerHTML = [1, 2, 3, 4, 5].map(k => `<button type="button" class="etoile" style="width:44px;min-height:44px;margin:0;padding:0;cursor:pointer;background:var(--surface2);font-size:1.5em" aria-label="${k} sur 5">${etoiles(k <= note ? 5 : 0).split('</svg>')[0]}</svg></button>`).join('');
+      [...zoneNotes.children].forEach((b, i) => b.onclick = () => { note = note === i + 1 ? 0 : i + 1; dessiner(); });   // retoucher la même étoile = 0
+    };
+    dessiner();
+    s.querySelector('.ecriture').onclick = () => s.lastElementChild.classList.toggle('hidden');
+    s.querySelector('.ok').onclick = async () => {
+      const maj = { note: String(note), eo: s.querySelector('[data-eo]').checked ? 'oui' : '' };
+      s.querySelectorAll('[data-k]').forEach(x => maj[x.dataset.k] = x.value.trim());
+      try { await enregistrerChamps(bd, maj); Object.assign(bd, maj); ouvrirDetail(bd.isbn, bd.zone || ''); afficherMessage('✅ Enregistré', '#d4edda', '#155724'); }
+      catch (e) { afficherMessage('❌ Enregistrement impossible', '#f8d7da', '#721c24'); }
+    };
+  };
+
+  // ---- accueil : que lire, prochains tomes, statistiques
+  const bloc = document.createElement('div');
+  bloc.innerHTML = `<div class="exp-grille" style="margin-top:12px"><button type="button" data-a="lire">📖 Que lire ce soir ?</button><button type="button" data-a="tomes">🧩 Prochains tomes</button><button type="button" data-a="stats">📋 Statistiques</button></div><div id="plus-res" style="margin-top:10px;color:var(--text);background:var(--surface);border-radius:10px;padding:0 10px"></div>`;
+  document.getElementById('view-accueil').appendChild(bloc);
+  const res = () => document.getElementById('plus-res');
+  const barres = (titre, champ) => {
+    const m = new Map(); stockCache.forEach(b => { const v = b[champ]; if (v) m.set(v, (m.get(v) || 0) + 1); });
+    const l = [...m].sort((a, b) => b[1] - a[1]).slice(0, 8), max = l.length ? l[0][1] : 1;
+    return `<h4>${titre}</h4>` + (l.map(([v, n]) => `<div style="display:flex;gap:8px;align-items:center"><span style="flex:0 0 45%">${E(String(v))}</span><span style="height:10px;border-radius:4px;background:var(--accent);width:${40 * n / max}%"></span>${n}</div>`).join('') || 'Aucune donnée');
+  };
+  const places = () => {
+    const cap = +localStorage.getItem('cap_case') || 30, m = new Map();
+    stockCache.forEach(b => { if (b.zone) m.set(b.zone, (m.get(b.zone) || 0) + 1); });
+    return `<h4>Place dans les cases occupées</h4><label>Albums par case <input type="number" id="cap-case" min="1" value="${cap}" style="width:90px"></label>` +
+      [...m].sort((a, b) => a[0].localeCompare(b[0], 'fr', { numeric: true })).map(([z, n]) => `<div>${E(z)} : ${n} rangé(s), ${n <= cap ? cap - n + ' place(s)' : 'dépassement de ' + (n - cap)}</div>`).join('');
+  };
+  async function action(a) {
+    await assurerStock();
+    if (a === 'lire') {
+      const l = stockCache.filter(b => b.lu !== 'Lu' && b.statut !== 'Prêté');
+      if (!l.length) { res().textContent = 'Aucun album non lu disponible.'; return; }
+      const b = l[Math.floor(Math.random() * l.length)];
+      ouvrirDetail(b.isbn, b.zone || '');
+    } else if (a === 'tomes') {
+      await chargerTotauxSerie();
+      const l = [];
+      construireSeries().forEach(g => {
+        const fin = totalConnu(g.nom) || Math.max(0, ...g.nums), manque = [];
+        for (let n = 1; n <= Math.min(fin, 499); n++) if (!g.nums.has(n)) manque.push(n);
+        if (g.nums.size && manque.length && manque.length <= 2) manque.forEach(n => l.push({ nom: g.nom, n }));
+      });
+      res().innerHTML = l.map((x, i) => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${E(x.nom)}, tome ${x.n}</span><button type="button" class="ecriture fd-chip" data-i="${i}">Ajouter à acheter</button></div>`).join('') || 'Aucune série à un ou deux albums de la fin.';
+      res().querySelectorAll('[data-i]').forEach(btn => btn.onclick = () => {
+        const x = l[btn.dataset.i];
+        if (envieAjouter({ isbn: '', titre: `${x.nom}, tome ${x.n}`, auteur: '', type: 'BD', note: '', serie: x.nom, tome: String(x.n) })) { btn.textContent = 'Ajouté'; btn.disabled = true; }
+      });
+    } else {
+      const total = stockCache.reduce((t, b) => t + euros(b.prix), 0);
+      res().innerHTML = `<p><b>${stockCache.length}</b> articles, ${stockCache.filter(b => b.lu === 'Lu').length} lus, ${total.toFixed(2)} € de prix d'achat saisis</p>` + barres('Auteurs', 'auteur') + barres('Éditeurs', 'editeur') + barres('Années', 'annee') + places();
+      document.getElementById('cap-case').onchange = e => { try { localStorage.setItem('cap_case', e.target.value); } catch (x) {} action('stats'); };
+    }
+  }
+  bloc.querySelectorAll('[data-a]').forEach(b => b.onclick = () => action(b.dataset.a));
+
+  // ---- export : dossier d'assurance
+  window.dossierAssurance = async () => {
+    await assurerStock();
+    const z = document.getElementById('zone-impression'), total = stockCache.reduce((t, b) => t + euros(b.prix), 0);
+    z.innerHTML = `<h2>Inventaire pour assurance</h2><p>${stockCache.length} articles · ${total.toFixed(2)} € de prix d'achat saisis · ${new Date().toLocaleDateString('fr-FR')}</p><table><tr><th>Titre</th><th>Série</th><th>Auteur</th><th>Code-barres</th><th>État</th><th>Édition originale</th><th>Prix</th><th>Ticket</th></tr>` +
+      stockCache.map(b => `<tr><td>${E(b.titre || '')}</td><td>${E(libelleSerie(b) || '')}</td><td>${E(b.auteur || '')}</td><td>${estCodeInterne(b.isbn) ? '' : E(b.isbn || '')}</td><td>${E(b.etat || '')}</td><td>${b.eo === 'oui' ? 'oui' : ''}</td><td>${b.prix ? euros(b.prix).toFixed(2) + ' €' : ''}</td><td>${lienSur(b.ticket) ? `<a href="${E(lienSur(b.ticket))}">Ticket</a>` : ''}</td></tr>`).join('') + '</table>';
+    document.body.classList.add('impression');
+    window.addEventListener('afterprint', () => { document.body.classList.remove('impression'); z.innerHTML = ''; }, { once: true });
+    window.print();
   };
 })();
 </script>
