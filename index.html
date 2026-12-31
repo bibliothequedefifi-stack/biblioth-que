@@ -2264,6 +2264,7 @@
     // Appel au script Google avec une vraie réponse (JSONP) : permet de savoir si ça a marché
     let cbCompteur = 0;
     function envoyerAuSheet(payload) {
+      payload = Object.assign({}, payload, { code: ACCES.code });
       if (payload.action === 'ticket_voir') payload = Object.assign({}, payload, { code: ACCES.code });
       if (ECRITURES.includes(payload.action)) {
         if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return Promise.resolve({ status: 'refuse' }); }
@@ -3293,7 +3294,7 @@
 
       const script = document.createElement('script');
       script.id = 'jsonp-stock';
-      script.src = SCRIPT_URL + '?callback=recevoirStock&t=' + Date.now();
+      script.src = SCRIPT_URL + '?callback=recevoirStock&code=' + encodeURIComponent(ACCES.code) + '&t=' + Date.now();
       script.onerror = function() {
         if (container && !silencieux) {
           container.innerHTML = '<p style="text-align:center; color:#721c24;">❌ Impossible de lire le stock. Vérifiez le redéploiement en « Nouvelle version » dans Apps Script.</p>';
@@ -4128,7 +4129,7 @@
       if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return { status: 'refuse' }; }
       payload = Object.assign({}, payload, { code: ACCES.code });
       try {
-        const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+        const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, payload, { code: ACCES.code })) });
         const rep = await r.json();
         if (rep && rep.status === 'refuse' && rep.raison === 'admin') afficherMessage("🔒 Réservé à l'administrateur.", '#fff3cd', '#856404');
         else if (rep && rep.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; majBadgeAcces(); refuserEcriture(); }
@@ -5734,6 +5735,48 @@
     bloc.appendChild(b);
   });
   new MutationObserver(ajouter).observe(vue, { childList: true, subtree: true });
+})();
+</script>
+<style>
+  #verrou { position: fixed; inset: 0; z-index: 100000; background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 24px; }
+  #verrou form { width: 100%; max-width: 320px; display: grid; gap: 12px; text-align: center; }
+  #verrou.hidden { display: none; }
+  #verrou button { min-height: 46px; border: 0; border-radius: 10px; background: var(--primary); color: #fff; font-weight: 700; }
+</style>
+<script>
+(() => {
+  const v = document.createElement('div'); v.id = 'verrou';
+  v.innerHTML = '<form><h2 style="margin:0">Vifiboquèthe</h2><input type="password" id="verrou-code" placeholder="Votre code d’accès" autocomplete="current-password" aria-label="Code d’accès"><button>Entrer</button><div id="verrou-msg" role="status"></div></form>';
+  document.body.appendChild(v);
+  const lire = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const ecrire = (k, x) => { try { localStorage.setItem(k, x); } catch (e) {} };
+  let niveau = lire('bd_niveau');
+  const peut = peutEcrire;
+  peutEcrire = () => niveau !== 'N2' && peut();
+  const verif = appelVerif;
+  appelVerif = async c => {
+    const r = await verif(c);
+    if (r && r.status === 'succes' && r.niveau) { niveau = r.niveau; ecrire('bd_niveau', niveau); }
+    return r;
+  };
+  function ouvrir() { v.classList.add('hidden'); majBadgeAcces(); chargerStock(null, true); }
+  async function essayer(code, saisi) {
+    const msg = document.getElementById('verrou-msg');
+    msg.textContent = 'Vérification…';
+    const r = await appelVerif(code);
+    if (r && r.status === 'succes' && r.niveau) {
+      ACCES.code = code; ACCES.nom = r.nom; ACCES.ouvert = false; ACCES.admin = r.admin; ACCES.verifie = true;
+      ecrireCodeStocke(code); ouvrir(); msg.textContent = '';
+    } else if (r && r.status === 'refuse') {
+      // code retiré ou faux : on efface les données gardées sur l'appareil
+      if (!saisi) { try { localStorage.clear(); } catch (e) {} ecrireCodeStocke(''); }
+      ACCES.code = ''; ACCES.nom = ''; stockCache = [];
+      msg.textContent = 'Code refusé.';
+    } else msg.textContent = r ? 'Le script v23 doit être déployé.' : 'Pas de réponse. Vérifiez la connexion.';
+  }
+  v.querySelector('form').onsubmit = e => { e.preventDefault(); const c = document.getElementById('verrou-code').value.trim(); if (c) essayer(c, true); };
+  const garde_ = lireCodeStocke();
+  if (garde_) essayer(garde_, false);
 })();
 </script>
 </body>
