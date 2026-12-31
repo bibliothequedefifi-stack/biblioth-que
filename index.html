@@ -384,6 +384,7 @@
     #detail-box .fd-vig-actions button { flex: 1; width: auto; margin: 0; min-height: 36px; }
     #view-news .fd-chip, #view-series .qdn { border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--text); padding: 8px 12px; }
     #view-news a { color: var(--blue); }
+    #nw-rub button.on { background: var(--primary) !important; border-color: var(--primary) !important; color: #fff !important; }
     .fd-vigs { display: flex; gap: 12px; margin: 12px 0; }
     #detail-box .fd-vig { width: 100px; height: 140px; margin: 0; padding: 4px; border: 1px dashed var(--border); border-radius: 6px; background: var(--surface2); color: var(--text); font-size: .85em; overflow: hidden; }
     .fd-vig img { width: 100%; height: 100%; object-fit: cover; }
@@ -5494,9 +5495,10 @@
 
   // ---- onglet News
   const vue = document.getElementById('view-news');
-  vue.innerHTML = `<h3 style="margin:0;color:var(--text)">📰 News</h3>
-    <h4>Mes séries et auteurs dans l’actualité</h4><div style="display:flex;gap:6px"><input type="search" id="nw-q" placeholder="Série ou auteur" style="margin:0"><button type="button" class="fd-chip" id="nw-chercher">Chercher</button></div><div id="nw-mes"></div>
-    <h4>Actualité BD</h4><div id="nw-fil"></div>`;
+  const RUBRIQUES = [['series', '📚 Actu de mes séries'], ['auteurs', '✍️ Actu de mes auteurs'], ['nouveautes', '⭐ Nouveautés BD'], ['festivals', '📅 Festivals et prix'], ['tout', '📰 Toute l’actu']];
+  vue.innerHTML = `<h3 style="margin:0 0 10px;color:var(--text)">📰 News</h3><div class="exp-grille" id="nw-rub">${RUBRIQUES.map(([k, t]) => `<button type="button" data-r="${k}">${t}</button>`).join('')}</div>
+    <div style="display:flex;gap:6px;margin:10px 0"><input type="search" id="nw-q" placeholder="Une série ou un auteur" style="margin:0"><button type="button" class="fd-chip" id="nw-chercher">Chercher</button></div>
+    <h4 id="nw-titre"></h4><div id="nw-mes"></div>`;
   const zone = id => document.getElementById(id);
   const carte = a => `<a href="${E(lienSur(a.lien))}" target="_blank" rel="noopener" style="display:flex;gap:10px;margin:10px 0;text-decoration:none">
     <span style="width:84px;height:64px;flex:none;border-radius:8px;overflow:hidden;background:var(--surface2);display:flex;align-items:center;justify-content:center">${lienSur(a.img) ? `<img src="${E(lienSur(a.img))}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : '📰'}</span>
@@ -5509,21 +5511,45 @@
   const tri = l => [...new Map(l.map(a => [a.lien, a])).values()].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
   const panne = 'Actualités indisponibles. Vérifiez que le script v20 est déployé et autorisé.';
   let demande = 0;
-  async function montrer(noms) {
+  async function montrer(noms, vide) {
     const n = ++demande, z = zone('nw-mes');
-    if (!noms.length) { z.innerHTML = '<p class="info-note">Aucune série dans le stock pour l’instant.</p>'; return; }
     z.textContent = 'Recherche…';
-    const r = await Promise.allSettled(noms.map(articles));
+    let l = [], echec = false;
+    try {
+      const listes = await (typeof noms === 'function' ? noms() : noms);
+      if (!listes.length) { if (n === demande) z.innerHTML = `<p class="info-note">${vide || 'Rien à chercher pour l’instant.'}</p>`; return; }
+      const r = await Promise.allSettled(listes.map(articles));
+      l = tri(r.flatMap(x => x.value || [])).slice(0, 15); echec = r.every(x => x.status === 'rejected');
+    } catch (e) { echec = true; }
     if (n !== demande) return;
-    const l = tri(r.flatMap(x => x.value || [])).slice(0, 15);
-    z.innerHTML = l.map(carte).join('') || `<p class="info-note">${r.every(x => x.status === 'rejected') ? panne : 'Aucun article récent trouvé.'}</p>`;
+    z.innerHTML = l.map(carte).join('') || `<p class="info-note">${echec ? panne : 'Aucun article récent trouvé.'}</p>`;
   }
-  // les 6 séries dont vous avez le plus d'albums
+  // les 6 séries et les 6 auteurs dont vous avez le plus d'albums
   async function mesSeries() {
     await assurerStock();
     return construireSeries().sort((a, b) => b.items.length - a.items.length).slice(0, 6).map(g => g.nom);
   }
-  zone('nw-chercher').onclick = async () => { const q = zone('nw-q').value.trim(); montrer(q ? [q] : await mesSeries()); };
+  async function mesAuteurs() {
+    await assurerStock();
+    const m = new Map();
+    stockCache.forEach(b => String(b.auteur || '').split(/\s*[,;\/&]\s*/).filter(Boolean).forEach(a => m.set(a, (m.get(a) || 0) + 1)));
+    return [...m].sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
+  }
+  function ouvrirRubrique(k) {
+    zone('nw-rub').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.r === k));
+    zone('nw-titre').textContent = (RUBRIQUES.find(r => r[0] === k) || ['', ''])[1].replace(/^\S+ /, '');
+    zone('nw-q').value = '';
+    if (k === 'series') montrer(mesSeries, 'Aucune série dans le stock pour l’instant.');
+    else if (k === 'auteurs') montrer(mesAuteurs, 'Aucun auteur dans le stock pour l’instant.');
+    else montrer({ nouveautes: ['nouveautés BD'], festivals: ['festival BD', 'prix BD'], tout: [''] }[k]);
+  }
+  function chercherNom(q) {
+    zone('nw-rub').querySelectorAll('button').forEach(b => b.classList.remove('on'));
+    zone('nw-titre').textContent = 'Actu : ' + q;
+    zone('nw-q').value = q; montrer([q]);
+  }
+  zone('nw-rub').querySelectorAll('button').forEach(b => b.onclick = () => ouvrirRubrique(b.dataset.r));
+  zone('nw-chercher').onclick = () => { const q = zone('nw-q').value.trim(); if (q) chercherNom(q); };
   zone('nw-q').onkeydown = e => { if (e.key === 'Enter') zone('nw-chercher').click(); };
   let demandeEnAttente = '';
   window.newsSur = q => { demandeEnAttente = q; fermerDetail(); switchTab('news'); };
@@ -5536,11 +5562,8 @@
   switchTab = function (tab) {
     aller(tab);
     if (tab !== 'news') return;
-    fil();
-
     const q = demandeEnAttente; demandeEnAttente = '';
-    zone('nw-q').value = q;
-    if (q) { montrer([q]); zone('nw-q').scrollIntoView({ block: 'center' }); } else mesSeries().then(montrer);
+    if (q) chercherNom(q); else ouvrirRubrique('series');
   };
 })();
 </script>
@@ -5620,6 +5643,7 @@
   body.es-menu #mode-es .ic { width: 40px; height: 40px; color: var(--accent); }
   #es-retour { display: block; margin: 0 0 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; }
   #es-retour.hidden { display: none; }
+  #nw-rub button.on { background: var(--primary) !important; border-color: var(--primary) !important; color: #fff !important; }
 </style>
 <script>
 (() => {
