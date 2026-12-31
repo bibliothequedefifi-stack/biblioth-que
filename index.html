@@ -1486,7 +1486,7 @@
       <label>Version</label><select id="pdf-version"><option value="complete">Complète (toutes les informations)</option><option value="liste">Liste courte</option><option value="vignette">Vignettes (couverture et toutes les informations)</option></select>
       
       <h4>Tout le catalogue, trié par</h4><div class="exp-grille"><button type="button" onclick="choisir('catalogue', 'titre')">🔤 Titre</button><button type="button" onclick="choisir('catalogue', 'auteur')">✍️ Auteur</button><button type="button" onclick="choisir('catalogue', 'editeur')">🏢 Éditeur</button><button type="button" onclick="choisir('catalogue', 'serie')">📚 Série</button><button type="button" onclick="choisir('catalogue', 'commentaire')">💬 Commentaire</button><button type="button" onclick="choisir('catalogue', 'annee')">📅 Année</button><button type="button" onclick="choisir('catalogue', 'zone')">📍 Zone</button><button type="button" onclick="choisir('catalogue', 'type')">💿 Type</button><button type="button" onclick="choisir('catalogue', 'format')">📐 Format</button><button type="button" onclick="choisir('catalogue', 'note')">⭐ Note</button><button type="button" onclick="choisir('catalogue', 'lu')">📖 Lecture</button><button type="button" onclick="choisir('catalogue', 'prix')">🧾 Prix</button><button type="button" onclick="choisir('catalogue', 'etat')">👁 État</button><button type="button" onclick="choisir('catalogue', 'eo')">🔑 Édition originale</button></div>
-      <h4>Sauvegarde</h4><button type="button" class="action-btn" onclick="dossierAssurance()">📄 Dossier d’assurance (PDF)</button><button type="button" class="action-btn" onclick="exporterCSV()">💾 Tout le catalogue en CSV (tableur)</button>
+      <h4>Sauvegarde</h4><button type="button" class="action-btn" onclick="exporterCSV()">💾 Tout le catalogue en CSV (tableur)</button>
       <h4>Autres listes</h4><div class="exp-grille"><button type="button" onclick="choisir('prete', 'titre')">📤 Prêtés</button><button type="button" onclick="choisir('a_ranger', 'titre')">📦 À ranger</button><button type="button" onclick="choisir('series', 'titre')">🧩 Tomes manquants</button><button type="button" onclick="choisir('envies', 'titre')">🛒 À acheter</button></div>
       <div id="exp-choix" class="hidden">
         <h4 id="exp-titre"></h4>
@@ -5462,22 +5462,13 @@
   }
   bloc.querySelectorAll('[data-a]').forEach(b => b.onclick = () => action(b.dataset.a));
 
-  // ---- export : dossier d'assurance
-  window.dossierAssurance = async () => {
-    await assurerStock();
-    const z = document.getElementById('zone-impression'), total = stockCache.reduce((t, b) => t + euros(b.prix), 0);
-    z.innerHTML = `<h2>Inventaire pour assurance</h2><p>${stockCache.length} articles · ${total.toFixed(2)} € de prix d'achat saisis · ${new Date().toLocaleDateString('fr-FR')}</p><table><tr><th>Titre</th><th>Série</th><th>Auteur</th><th>Code-barres</th><th>État</th><th>Édition originale</th><th>Prix</th><th>Ticket</th></tr>` +
-      stockCache.map(b => `<tr><td>${E(b.titre || '')}</td><td>${E(libelleSerie(b) || '')}</td><td>${E(b.auteur || '')}</td><td>${estCodeInterne(b.isbn) ? '' : E(b.isbn || '')}</td><td>${E(b.etat || '')}</td><td>${b.eo === 'oui' ? 'oui' : ''}</td><td>${b.prix ? euros(b.prix).toFixed(2) + ' €' : ''}</td><td>${lienSur(b.ticket) ? `<a href="${E(lienSur(b.ticket))}">Ticket</a>` : ''}</td></tr>`).join('') + '</table>';
-    document.body.classList.add('impression');
-    window.addEventListener('afterprint', () => { document.body.classList.remove('impression'); z.innerHTML = ''; }, { once: true });
-    window.print();
-  };
 })();
 </script>
 <script>
 (() => {
   const E = echapperHtml, jour = () => new Date().toLocaleDateString('sv-SE');
-  const lienNeuf = (q, texte) => `<a class="qdn fd-chip" style="display:inline-block;text-decoration:none;margin:4px 6px 0 0" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent('"' + q + '" BD nouveauté ' + new Date().getFullYear())}">📰 ${E(texte)}</a>`;
+  const lienNeuf = (q, texte) => `<button type="button" class="qdn fd-chip" style="margin:4px 6px 0 0" data-q="${E(q)}">📰 ${E(texte)}</button>`;
+  document.addEventListener('click', e => { const b = e.target.closest('.qdn'); if (b) newsSur(b.dataset.q); });
   // « Quoi de neuf ? » sur les fiches et la page des séries
   const ouvrir = ouvrirDetail;
   ouvrirDetail = function (isbn, zone) {
@@ -5499,7 +5490,7 @@
   // ---- onglet News
   const vue = document.getElementById('view-news');
   vue.innerHTML = `<h3 style="margin:0;color:var(--text)">📰 News</h3><h4>Sorties attendues</h4><div id="nw-sorties"></div>
-    <h4>Nouveaux tomes de mes séries</h4><button type="button" class="action-btn" id="nw-chercher">🔎 Chercher maintenant</button><div id="nw-tomes"></div>
+    <h4>Mes séries et auteurs dans l’actualité</h4><div style="display:flex;gap:6px"><input type="search" id="nw-q" placeholder="Série ou auteur" style="margin:0"><button type="button" class="fd-chip" id="nw-chercher">Chercher</button></div><div id="nw-mes"></div>
     <h4>Actualité BD</h4><div id="nw-fil"></div>`;
   const zone = id => document.getElementById(id);
   const semaine = d => d && d <= jour() && d >= new Date(Date.now() - 7 * 864e5).toLocaleDateString('sv-SE');
@@ -5519,66 +5510,120 @@
     const n = lireJson('bd_envies', []).filter(e => semaine(e.sortie)).length;
     r.classList.toggle('hidden', !n); r.textContent = `📰 ${n} album(s) attendu(s) sorti(s) cette semaine`;
   }
-  // tomes au-delà du dernier possédé, d'après Google Books et la BnF
-  async function titresPour(nom) {
-    const q = encodeURIComponent(nom), titres = [], essais = await Promise.allSettled([
-      fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:%22${q}%22&orderBy=newest&maxResults=30&langRestrict=fr`),
-      fetchTexte(`https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.title%20all%20%22${q}%22&recordSchema=dublincore&maximumRecords=50`)]);
-    (essais[0].value?.items || []).forEach(i => titres.push([i.volumeInfo.title, i.volumeInfo.subtitle].filter(Boolean).join(' - ')));
-    if (essais[1].value) [...new DOMParser().parseFromString(essais[1].value, 'text/xml').getElementsByTagName('dc:title')].forEach(t => titres.push(t.textContent.split(' / ')[0]));
-    return { titres, panne: essais.every(x => x.status === 'rejected' || !x.value) };
+  const carte = a => `<a href="${E(lienSur(a.lien))}" target="_blank" rel="noopener" style="display:flex;gap:10px;margin:10px 0;text-decoration:none">
+    <span style="width:84px;height:64px;flex:none;border-radius:8px;overflow:hidden;background:var(--surface2);display:flex;align-items:center;justify-content:center">${lienSur(a.img) ? `<img src="${E(lienSur(a.img))}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : '📰'}</span>
+    <span style="min-width:0">${E(a.titre || 'Article')}<br><small style="color:var(--muted)">${E(a.source || '')}${Date.parse(a.date) ? ' · ' + new Date(a.date).toLocaleDateString('fr-FR') : ''}</small></span></a>`;
+  async function articles(q) {
+    const r = await envoyerAuSheet({ action: 'actu', q });
+    if (!r || !Array.isArray(r.articles)) throw new Error('indisponible');
+    return r.articles.filter(a => lienSur(a.lien));
   }
-  function montrerTomes() {
-    const m = lireJson('bd_news_tomes', null);
-    if (!m) return;
-    zone('nw-tomes').innerHTML = `<p class="info-note">Dernière recherche : ${E(formaterDate(m.date))}${m.pannes ? `, ${m.pannes} série(s) sans réponse` : ''}. À vérifier avant de commander.</p>` +
-      (m.liste.map((x, i) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>${E(x.nom)}, tome ${x.n}</span><button type="button" class="ecriture fd-chip" data-i="${i}">Ajouter à acheter</button></div>`).join('') || 'Aucun nouveau tome repéré.');
-    zone('nw-tomes').querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
-      const x = m.liste[b.dataset.i];
-      if (envieAjouter({ isbn: '', titre: `${x.nom}, tome ${x.n}`, auteur: '', type: 'BD', note: '', serie: x.nom, tome: String(x.n) })) { b.textContent = 'Ajouté'; b.disabled = true; sorties(); }
-    });
+  const tri = l => [...new Map(l.map(a => [a.lien, a])).values()].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+  const panne = 'Actualités indisponibles. Vérifiez que le script v18 est déployé et autorisé.';
+  let demande = 0;
+  async function montrer(noms) {
+    const n = ++demande, z = zone('nw-mes');
+    if (!noms.length) { z.innerHTML = '<p class="info-note">Aucune série dans le stock pour l’instant.</p>'; return; }
+    z.textContent = 'Recherche…';
+    const r = await Promise.allSettled(noms.map(articles));
+    if (n !== demande) return;
+    const l = tri(r.flatMap(x => x.value || [])).slice(0, 15);
+    z.innerHTML = l.map(carte).join('') || `<p class="info-note">${r.every(x => x.status === 'rejected') ? panne : 'Aucun article récent trouvé.'}</p>`;
   }
-  let enCours = false;
-  async function chercherTomes() {
-    if (enCours) return;
-    enCours = true;
-    const btn = zone('nw-chercher'); btn.disabled = true;
-    try {
-      await assurerStock();
-      const series = construireSeries().filter(g => g.nums.size), liste = []; let pannes = 0;
-      for (const [k, g] of series.entries()) {
-        btn.textContent = `⏳ ${k + 1} / ${series.length}`;
-        const max = Math.max(...g.nums), r = await titresPour(g.nom), vus = new Set();
-        if (r.panne) pannes++;
-        r.titres.forEach(t => {
-          const s = serieDepuisResultat({ titre: t }), i = s ? infoSerie({ serie: s }) : null;
-          if (i && i.cle === g.cle && i.num > max && i.num <= max + 5 && !vus.has(i.num)) { vus.add(i.num); liste.push({ nom: g.nom, n: i.num }); }
-        });
-      }
-      if (series.length) ecrireJson('bd_news_tomes', { date: jour(), liste, pannes });
-      montrerTomes();
-    } finally { enCours = false; btn.disabled = false; btn.textContent = '🔎 Chercher maintenant'; }
+  // les 6 séries dont vous avez le plus d'albums
+  async function mesSeries() {
+    await assurerStock();
+    return construireSeries().sort((a, b) => b.items.length - a.items.length).slice(0, 6).map(g => g.nom);
   }
-  zone('nw-chercher').onclick = chercherTomes;
+  zone('nw-chercher').onclick = async () => { const q = zone('nw-q').value.trim(); montrer(q ? [q] : await mesSeries()); };
+  zone('nw-q').onkeydown = e => { if (e.key === 'Enter') zone('nw-chercher').click(); };
+  let demandeEnAttente = '';
+  window.newsSur = q => { demandeEnAttente = q; fermerDetail(); switchTab('news'); };
   async function fil() {
     zone('nw-fil').textContent = 'Chargement…';
-    try {
-      const r = await envoyerAuSheet({ action: 'actu' });
-      if (!r || !Array.isArray(r.articles) || !r.articles.length) throw 0;
-      zone('nw-fil').innerHTML = r.articles.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).filter(a => lienSur(a.lien))
-        .map(a => `<p style="margin:8px 0"><a href="${E(lienSur(a.lien))}" target="_blank" rel="noopener">${E(a.titre || 'Article')}</a><br><small>${E(a.source)}</small></p>`).join('');
-    } catch (e) { zone('nw-fil').textContent = 'Fil indisponible. Vérifiez que le script v17 est déployé et autorisé.'; }
+    try { zone('nw-fil').innerHTML = tri(await articles('')).map(carte).join('') || panne; }
+    catch (e) { zone('nw-fil').textContent = panne; }
   }
   const aller = switchTab;
   switchTab = function (tab) {
     aller(tab);
     if (tab !== 'news') return;
-    envies = lireJson('bd_envies', []); sorties(); montrerTomes(); fil();
+    envies = lireJson('bd_envies', []); sorties(); fil();
     chargerEnvies().then(sorties).catch(() => {});
-    const m = lireJson('bd_news_tomes', null);   // recherche relancée si elle a plus d'une semaine
-    if (!m || Date.now() - Date.parse(m.date) > 7 * 864e5) chercherTomes();
+    const q = demandeEnAttente; demandeEnAttente = '';
+    zone('nw-q').value = q;
+    if (q) { montrer([q]); zone('nw-q').scrollIntoView({ block: 'center' }); } else mesSeries().then(montrer);
   };
   rappel();
+})();
+</script>
+<style>
+  #stats-types, #tab-pret, #tab-envies, #prets-en-cours, .mode-switch, .filtre-masque { display: none !important; }
+  #mode-es { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  #mode-es button { min-height: 46px; margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; }
+  #mode-es button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), E = echapperHtml;
+  // Entrée/Sortie : quatre actions, le code scanné suit
+  document.querySelector('#tab-ajout span:last-child').textContent = 'Entrée/Sortie';
+  const barre = document.createElement('div'); barre.id = 'mode-es'; barre.className = 'hidden';
+  barre.innerHTML = [['ajout', '➕ Ajouter'], ['rafale', '⚡ Ranger en rafale'], ['pret', '🔄 Prêt / retour'], ['envies', '🛒 À acheter']].map(([m, t]) => `<button type="button" data-m="${m}">${t}</button>`).join('');
+  $('form-ajout').before(barre);
+  const champs = { ajout: 'isbn', pret: 'isbn-pret', envies: 'envie-code' };
+  barre.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const code = $(champs[ongletActif]) ? $(champs[ongletActif]).value.trim() : '', m = b.dataset.m;
+    switchTab(m);
+    if (code && ongletActif === m && $(champs[m]) && $(champs[m]).value !== code) { $(champs[m]).value = code; $(champs[m]).dispatchEvent(new Event('change')); }
+  });
+  const aller = switchTab;
+  switchTab = function (tab) {
+    aller(tab);
+    const es = ['ajout', 'rafale', 'pret', 'envies'].includes(ongletActif);
+    barre.classList.toggle('hidden', !es);
+    if (es) document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-ajout'));
+    barre.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === ongletActif));
+  };
+
+  // Stock : type au-dessus de « Chercher dans », à ranger dedans, colonne / zone / statut retirés
+  const scope = $('search-scope'), type = $('filter-type'), rang = $('filter-rangement');
+  scope.parentElement.before(type.parentElement);
+  ['filter-statut', 'filter-colonne', 'filter-zone', 'filter-rangement'].forEach(id => { const x = $(id); (x.closest('.filters-row') || x).classList.add('filtre-masque'); x.classList.add('filtre-masque'); });
+  [...rang.options].filter(o => o.value && o.value !== 'tous').forEach(o => scope.add(new Option('Afficher : ' + o.text.replace(/^[^:]*: ?/, ''), 'r:' + o.value)));
+  const changer = window.changerScope;
+  changerScope = function () {
+    const r = scope.value.startsWith('r:') ? scope.value.slice(2) : '';
+    rang.value = r || rang.options[0].value;
+    if (r) filtrerStock(); else { changer(); filtrerStock(); }
+  };
+  // nouveaux filtres
+  const F = [['commentaire', 'Commentaire 1'], ['note', 'Étoiles'], ['lu', 'Lecture'], ['etat', 'État'], ['eo', 'Édition originale']];
+  const ligne = document.createElement('div'); ligne.className = 'filters-row'; ligne.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px';
+  ligne.innerHTML = F.map(([k, t]) => `<select data-f="${k}" aria-label="${t}"><option value="">${t} : tout</option></select>`).join('');
+  scope.parentElement.after(ligne);
+  const libelle = (k, v) => k === 'note' ? '★'.repeat(+v) + '☆'.repeat(5 - v) : k === 'eo' ? 'Édition originale' : v;
+  const valeur = (b, k) => k === 'note' ? String(+b.note || 0) : String(b[k] || '').trim();
+  function remplir() {
+    ligne.querySelectorAll('select').forEach(s => {
+      const k = s.dataset.f, v = s.value, t = s.options[0].text;
+      const l = k === 'note' ? ['5', '4', '3', '2', '1', '0'] : [...new Set(stockCache.map(b => valeur(b, k)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+      s.innerHTML = `<option value="">${E(t)}</option>` + l.map(x => `<option value="${E(x)}">${E(libelle(k, x))}</option>`).join('');
+      s.value = v;
+    });
+  }
+  ligne.addEventListener('change', () => filtrerStock());
+  ligne.addEventListener('focusin', remplir);
+  const filtrer = filtrerStock;
+  filtrerStock = function () {
+    const actifs = [...ligne.querySelectorAll('select')].filter(s => s.value);
+    if (!actifs.length) return filtrer.apply(this, arguments);
+    const tout = stockCache;
+    stockCache = tout.filter(b => actifs.every(s => valeur(b, s.dataset.f) === s.value));
+    try { return filtrer.apply(this, arguments); } finally { stockCache = tout; }
+  };
+  const ouvrirF = basculerFiltres;
+  basculerFiltres = function () { remplir(); return ouvrirF.apply(this, arguments); };
 })();
 </script>
 </body>
