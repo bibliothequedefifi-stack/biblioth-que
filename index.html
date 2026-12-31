@@ -1037,7 +1037,7 @@
       <input type="text" id="har-nom" placeholder="Nom correct">
       <button type="button" class="action-btn" onclick="harmoniser(this)">Appliquer</button>
     </details>
-    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="ecriture" onclick="completerFiches()">🔍 Compléter les fiches</button></div>
+    <div class="stock-outils"><button type="button" onclick="ouvrirSeries()">📚 Séries &amp; tomes manquants</button><button type="button" id="btn-resumes" class="hidden" tabindex="-1"></button></div>
 
     <div class="filters filters-libres">
       <div id="index-az" class="hidden" aria-label="Index alphabétique"></div>
@@ -1540,7 +1540,7 @@
       <label>Commentaire</label><input type="text" id="edit-commentaire">
       <label>Commentaire 2</label><input type="text" id="edit-commentaire2">
       <label>Commentaire 3</label><input type="text" id="edit-commentaire3">
-      <label>Année</label><input type="text" id="edit-annee" inputmode="numeric"><label>Pages</label><input type="text" id="edit-pages" inputmode="numeric"><label>Format</label><input type="text" id="edit-format"><label>Lien vers un extrait</label><input type="url" id="edit-extrait">
+      <label>Étoiles</label><div id="etoiles-edit" style="display:flex;gap:4px;margin-bottom:10px;"></div><input type="hidden" id="edit-note"><label>Année</label><input type="text" id="edit-annee" inputmode="numeric"><label>Pages</label><input type="text" id="edit-pages" inputmode="numeric"><label>Format</label><input type="text" id="edit-format"><label>Lien vers un extrait</label><input type="url" id="edit-extrait">
       <label>Présentation</label><textarea id="edit-resume" rows="4" placeholder="Résumé / quatrième de couverture"></textarea>
       <div class="bd-modal-btns">
         <button style="background:#27ae60;" id="btn-edit-save" onclick="sauvegarderEditionBD()">💾 Enregistrer</button>
@@ -2050,7 +2050,8 @@
       document.getElementById('edit-commentaire2').value = bd.commentaire2 || '';
       document.getElementById('edit-commentaire3').value = bd.commentaire3 || '';
       document.getElementById('edit-resume').value = bd.resume || '';
-      ['annee', 'pages', 'format', 'extrait'].forEach(k => document.getElementById('edit-' + k).value = bd[k] || '');
+      ['annee', 'pages', 'format', 'extrait', 'note'].forEach(k => document.getElementById('edit-' + k).value = bd[k] || '');
+      window.dessinerEtoiles?.('etoiles-edit', 'edit-note');
       document.getElementById('edit-type').value = TYPES.includes(bd.type) ? bd.type : '';
       majLibelles('edit');
       initMouvementModal(bd);
@@ -2311,6 +2312,7 @@
         commentaire3: document.getElementById('edit-commentaire3').value.trim(),
         resume: document.getElementById('edit-resume').value.trim(),
         annee: document.getElementById('edit-annee').value.trim(),
+        note: document.getElementById('edit-note').value || '0',
         pages: document.getElementById('edit-pages').value.trim(),
         format: document.getElementById('edit-format').value.trim(),
         extrait: document.getElementById('edit-extrait').value.trim(),
@@ -5495,10 +5497,10 @@
 
   // ---- onglet News
   const vue = document.getElementById('view-news');
-  const RUBRIQUES = [['series', '📚 Actu de mes séries'], ['auteurs', '✍️ Actu de mes auteurs'], ['nouveautes', '⭐ Nouveautés BD'], ['festivals', '📅 Festivals et prix'], ['tout', '📰 Toute l’actu']];
+  const RUBRIQUES = [['canalbd', '📘 Lettre Canal BD'], ['series', '📚 Actu de mes séries'], ['auteurs', '✍️ Actu de mes auteurs'], ['nouveautes', '⭐ Nouveautés BD'], ['festivals', '📅 Festivals et prix'], ['tout', '📰 Toute l’actu']];
   vue.innerHTML = `<h3 style="margin:0 0 10px;color:var(--text)">📰 News</h3><div class="exp-grille" id="nw-rub">${RUBRIQUES.map(([k, t]) => `<button type="button" data-r="${k}">${t}</button>`).join('')}</div>
     <div style="display:flex;gap:6px;margin:10px 0"><input type="search" id="nw-q" placeholder="Une série ou un auteur" style="margin:0"><button type="button" class="fd-chip" id="nw-chercher">Chercher</button></div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><small id="nw-date" style="color:var(--muted)"></small><button type="button" class="fd-chip" id="nw-maj">🔄 Actualiser</button></div><h4 id="nw-titre"></h4><div id="nw-mes"></div>`;
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><small id="nw-date" style="color:var(--muted)"></small><button type="button" class="fd-chip" id="nw-maj">🔄 Actualiser</button></div><h4 id="nw-titre"></h4><input type="url" id="nw-lettre" class="hidden" placeholder="Coller le lien de la dernière lettre reçue (facultatif)"><div id="nw-mes"></div>`;
   const zone = id => document.getElementById(id);
   const carte = a => `<a href="${E(lienSur(a.lien))}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:4px;min-width:0;text-decoration:none">
     <span style="position:relative;aspect-ratio:5/7;border-radius:8px;overflow:hidden;background:var(--surface2);box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center"><span>📰</span>${lienSur(a.img) ? `<img src="${E(lienSur(a.img))}" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</span>
@@ -5512,7 +5514,7 @@
     return memo.get(q);
   }
   async function chercherArticles(q) {
-    const r = await envoyerAuSheet({ action: 'actu', q, frais: 1 });
+    const r = await envoyerAuSheet({ action: 'actu', q, frais: 1, lettre: q === '@canalbd' ? localStorage.getItem('cbd_lettre') || '' : '' });
     if (!r || !Array.isArray(r.articles)) throw new Error('indisponible');
     return r.articles.filter(a => lienSur(a.lien));
   }
@@ -5527,7 +5529,7 @@
       const listes = await (typeof noms === 'function' ? noms() : noms);
       if (!listes.length) { if (n === demande) z.innerHTML = `<p class="info-note">${vide || 'Rien à chercher pour l’instant.'}</p>`; return; }
       const r = await Promise.allSettled(listes.map(articles));
-      l = tri(r.flatMap(x => x.value || [])).slice(0, 15); echec = r.every(x => x.status === 'rejected');
+      l = (listes[0] === '@canalbd' ? r.flatMap(x => x.value || []) : tri(r.flatMap(x => x.value || []))).slice(0, 21); echec = r.every(x => x.status === 'rejected');
     } catch (e) { echec = true; }
     if (n !== demande) return;
     z.innerHTML = l.length ? grille(l) : `<p class="info-note">${echec ? panne : 'Aucun article récent trouvé.'}</p>`;
@@ -5548,11 +5550,16 @@
     zone('nw-rub').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.r === k));
     zone('nw-titre').textContent = (RUBRIQUES.find(r => r[0] === k) || ['', ''])[1].replace(/^\S+ /, '');
     zone('nw-q').value = '';
-    if (k === 'series') montrer(mesSeries, 'Aucune série dans le stock pour l’instant.');
+    zone('nw-lettre').classList.toggle('hidden', k !== 'canalbd');
+    zone('nw-lettre').value = localStorage.getItem('cbd_lettre') || '';
+    if (k === 'canalbd') montrer(['@canalbd']);
+    else if (k === 'series') montrer(mesSeries, 'Aucune série dans le stock pour l’instant.');
     else if (k === 'auteurs') montrer(mesAuteurs, 'Aucun auteur dans le stock pour l’instant.');
     else montrer({ nouveautes: ['nouveautés BD'], festivals: ['festival BD', 'prix BD'], tout: [''] }[k]);
   }
+  zone('nw-lettre').onchange = e => { localStorage.setItem('cbd_lettre', e.target.value.trim()); memo.delete('@canalbd'); ouvrirRubrique('canalbd'); };
   function chercherNom(q) {
+    zone('nw-lettre').classList.add('hidden');
     zone('nw-rub').querySelectorAll('button').forEach(b => b.classList.remove('on'));
     zone('nw-titre').textContent = 'Actu : ' + q;
     zone('nw-q').value = q; montrer([q]);
@@ -5560,7 +5567,7 @@
   let heure = '';
   async function chargerTout() {
     heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    await Promise.allSettled(['', 'nouveautés BD', 'festival BD', 'prix BD'].map(articles));
+    await Promise.allSettled(['@canalbd', '', 'nouveautés BD', 'festival BD', 'prix BD'].map(articles));
     try {   // séries puis auteurs, pour ne pas lancer trop d'appels à la fois
       await Promise.allSettled((await mesSeries()).map(articles));
       await Promise.allSettled((await mesAuteurs()).map(articles));
@@ -5698,12 +5705,35 @@
     code = '';
   });
   // étoiles à la création (retoucher la même étoile remet à zéro)
-  window.dessinerEtoilesAjout = () => {
-    const z = $('etoiles-ajout'), n = +$('note-ajout').value || 0;
+  window.dessinerEtoilesAjout = () => dessinerEtoiles('etoiles-ajout', 'note-ajout');
+  window.dessinerEtoiles = (idZone, idVal) => {
+    const z = $(idZone), n = +$(idVal).value || 0;
     z.innerHTML = [1, 2, 3, 4, 5].map(k => `<button type="button" aria-label="${k} sur 5" style="width:44px;min-height:44px;margin:0;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--surface2);cursor:pointer;font-size:1.5em;color:var(--accent)"><svg class="ic" viewBox="0 0 24 24" style="fill:${k <= n ? 'currentColor' : 'none'}"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.7l6.2-.9z"/></svg></button>`).join('');
-    [...z.children].forEach((b, i) => b.onclick = () => { $('note-ajout').value = n === i + 1 ? '' : i + 1; dessinerEtoilesAjout(); });
+    [...z.children].forEach((b, i) => b.onclick = () => { $(idVal).value = n === i + 1 ? '' : i + 1; dessinerEtoiles(idZone, idVal); });
   };
   dessinerEtoilesAjout();
+})();
+</script>
+<script>
+(() => {
+  const cover = document.getElementById('fa-cover'), etoiles = document.getElementById('etoiles-ajout');
+  if (cover && cover.nextElementSibling) {
+    const col = document.createElement('div'); col.style.cssText = 'flex:1;min-width:0';
+    cover.after(col); col.append(col.nextElementSibling, etoiles.previousElementSibling, etoiles);
+  }
+  const vue = document.getElementById('view-series');
+  const ajouter = () => vue.querySelectorAll('.ser-bloc:not([data-total])').forEach(bloc => {
+    const nom = bloc.querySelector('.ser-ligne .n');
+    const g = nom && construireSeries().find(x => x.nom === nom.textContent.trim());
+    if (!g) return;
+    bloc.dataset.total = '1';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ecriture qdn-total fd-chip';
+    b.style.cssText = 'margin:4px 6px 0 0;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);padding:8px 12px';
+    b.textContent = '✏️ Nombre de tomes' + (totalConnu(g.nom) ? ' : ' + totalConnu(g.nom) : '');
+    b.onclick = () => serieTotal(g.cle);
+    bloc.appendChild(b);
+  });
+  new MutationObserver(ajouter).observe(vue, { childList: true, subtree: true });
 })();
 </script>
 </body>
