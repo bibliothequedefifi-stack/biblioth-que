@@ -5504,7 +5504,7 @@
     <span style="position:relative;aspect-ratio:5/7;border-radius:8px;overflow:hidden;background:var(--surface2);box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center"><span>📰</span>${lienSur(a.img) ? `<img src="${E(lienSur(a.img))}" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</span>
     <span style="font-size:.82em;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--text)">${E(a.titre || 'Article')}</span>
     <small style="color:var(--muted)">${E(a.source || '')}${Date.parse(a.date) ? ' · ' + new Date(a.date).toLocaleDateString('fr-FR') : ''}</small></a>`;
-  const grille = l => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px">${l.map(carte).join('')}</div>`;
+  const grille = l => `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${l.map(carte).join('')}</div>`;
   // chaque recherche n'est faite qu'une fois, jusqu'à « Actualiser » ou au redémarrage
   const memo = new Map();
   function articles(q) {
