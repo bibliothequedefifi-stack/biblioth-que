@@ -992,6 +992,8 @@
     </details>
 
     
+    <label for="lu-ajout">Lecture</label><select id="lu-ajout"><option value="">Non renseigné</option><option>À lire</option><option>En cours</option><option>Lu</option></select>
+    <label>Étoiles</label><div id="etoiles-ajout" style="display:flex;gap:4px;margin-bottom:10px;"></div><input type="hidden" id="note-ajout">
     <div class="barre-ajout"><button class="action-btn" id="btn-ajouter" onclick="envoyerAjout()">Enregistrer dans le stock</button></div>
     </div>
   </div>
@@ -3102,6 +3104,8 @@
         commentaire2: document.getElementById('commentaire2-ajout').value,
         commentaire3: document.getElementById('commentaire3-ajout').value,
         resume: document.getElementById('resume-ajout').value.trim(),
+        lu: document.getElementById('lu-ajout').value,
+        note: document.getElementById('note-ajout').value,
         annee: document.getElementById('annee').value.trim(),
         pages: document.getElementById('pages').value.trim(),
         format: document.getElementById('format').value.trim(),
@@ -3138,7 +3142,7 @@
       if (!envoiReussi) return;
       // l'article est ajouté tout de suite à la mémoire locale (les contrôles de doublon le voient), puis le stock est relu en silence
       stockCache.unshift({ isbn: normCode(payload.isbn), titre: payload.titre, auteur: payload.auteur, editeur: payload.editeur, serie: payload.serie, tome: payload.tome, statut: 'En stock', emprunteur: '', date: aujourdhui(),
-        couverture: payload.photo || payload.couverture, commentaire: payload.commentaire, commentaire2: payload.commentaire2, commentaire3: payload.commentaire3, resume: payload.resume, annee: payload.annee, pages: payload.pages, format: payload.format, extrait: payload.extrait, zone: payload.zone, type: payload.type, ticket: '' });
+        couverture: payload.photo || payload.couverture, commentaire: payload.commentaire, commentaire2: payload.commentaire2, commentaire3: payload.commentaire3, resume: payload.resume, lu: payload.lu, note: payload.note, annee: payload.annee, pages: payload.pages, format: payload.format, extrait: payload.extrait, zone: payload.zone, type: payload.type, ticket: '' });
       if (payload.serie && totalSerieSaisi) enregistrerTotalSerie(payload.serie, totalSerieSaisi);
       majListeSeries();
       const aRetirer = envies.filter(e => e.id === envieAchetee || (normCode(e.isbn) && normCode(e.isbn) === normCode(payload.isbn)));
@@ -4206,7 +4210,8 @@
     async function verifierDoublon() { await assurerStock(); afficherAlerteDoublon(); }
     function viderFormulaireAjout() {
       ajoutManuel = false;
-      ['isbn', 'titre', 'auteur', 'editeur', 'resume-ajout', 'annee', 'pages', 'format', 'extrait', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout'].forEach(id => document.getElementById(id).value = '');
+      ['isbn', 'titre', 'auteur', 'editeur', 'resume-ajout', 'annee', 'pages', 'format', 'extrait', 'couverture-url', 'commentaire-ajout', 'commentaire2-ajout', 'commentaire3-ajout', 'lu-ajout', 'note-ajout'].forEach(id => document.getElementById(id).value = '');
+      window.dessinerEtoilesAjout?.();
       setTypeAjout('');
       photoAjout.perso = null; photoAjout.ticket = null; envieAchetee = null;
       doublonForce = false; serieAuto = ''; definirSerieForm('', '', null);
@@ -5558,7 +5563,7 @@
 })();
 </script>
 <style>
-  #stats-types, #tab-pret, #tab-envies, #prets-en-cours, .mode-switch, .filtre-masque { display: none !important; }
+  #stats-types, #tab-pret, #tab-envies, .mode-switch, .filtre-masque { display: none !important; }
   #mode-es { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
   #mode-es button { min-height: 46px; margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; }
   #mode-es button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -5624,6 +5629,51 @@
   };
   const ouvrirF = basculerFiltres;
   basculerFiltres = function () { remplir(); return ouvrirF.apply(this, arguments); };
+})();
+</script>
+<style>
+  body.es-menu #form-ajout, body.es-menu #reader, body.es-menu #status { display: none !important; }
+  body.es-menu #mode-es { display: grid !important; grid-template-columns: 1fr 1fr; gap: 14px; }
+  body.es-menu #mode-es button { min-height: 130px; font-size: 1.15em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 2px solid var(--accent); box-shadow: var(--shadow); background: var(--surface); color: var(--text); }
+  body.es-menu #mode-es .ic { width: 40px; height: 40px; color: var(--accent); }
+  #es-retour { display: block; margin: 0 0 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; }
+  #es-retour.hidden { display: none; }
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), barre = $('mode-es');
+  const retour = document.createElement('button'); retour.type = 'button'; retour.id = 'es-retour'; retour.className = 'hidden'; retour.textContent = '← Retour';
+  barre.before(retour);
+  const champs = { ajout: 'isbn', rafale: 'rafale-code', pret: 'isbn-pret', envies: 'envie-code' };
+  let code = '';
+  const aller = switchTab;
+  switchTab = function (tab) {
+    document.body.classList.remove('es-menu');
+    aller(tab);
+    barre.classList.add('hidden');
+    retour.classList.toggle('hidden', !['ajout', 'rafale', 'pret', 'envies'].includes(ongletActif));
+  };
+  function menu() {
+    switchTab('ajout');
+    if (ongletActif !== 'ajout') return;   // code d'accès demandé
+    document.body.classList.add('es-menu'); barre.classList.remove('hidden'); retour.classList.add('hidden');
+    barre.querySelectorAll('button').forEach(b => b.classList.remove('on'));
+  }
+  $('tab-ajout').onclick = menu;
+  retour.onclick = () => { const c = $(champs[ongletActif]); code = c ? c.value.trim() : ''; menu(); };
+  barre.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const m = b.dataset.m; switchTab(m);
+    const c = $(champs[m]);
+    if (code && m !== 'rafale' && ongletActif === m && c && c.value !== code) { c.value = code; c.dispatchEvent(new Event('change')); }
+    code = '';
+  });
+  // étoiles à la création (retoucher la même étoile remet à zéro)
+  window.dessinerEtoilesAjout = () => {
+    const z = $('etoiles-ajout'), n = +$('note-ajout').value || 0;
+    z.innerHTML = [1, 2, 3, 4, 5].map(k => `<button type="button" aria-label="${k} sur 5" style="width:44px;min-height:44px;margin:0;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--surface2);cursor:pointer;font-size:1.5em;color:var(--accent)"><svg class="ic" viewBox="0 0 24 24" style="fill:${k <= n ? 'currentColor' : 'none'}"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.7l6.2-.9z"/></svg></button>`).join('');
+    [...z.children].forEach((b, i) => b.onclick = () => { $('note-ajout').value = n === i + 1 ? '' : i + 1; dessinerEtoilesAjout(); });
+  };
+  dessinerEtoilesAjout();
 })();
 </script>
 </body>
