@@ -5498,13 +5498,21 @@
   const RUBRIQUES = [['series', '📚 Actu de mes séries'], ['auteurs', '✍️ Actu de mes auteurs'], ['nouveautes', '⭐ Nouveautés BD'], ['festivals', '📅 Festivals et prix'], ['tout', '📰 Toute l’actu']];
   vue.innerHTML = `<h3 style="margin:0 0 10px;color:var(--text)">📰 News</h3><div class="exp-grille" id="nw-rub">${RUBRIQUES.map(([k, t]) => `<button type="button" data-r="${k}">${t}</button>`).join('')}</div>
     <div style="display:flex;gap:6px;margin:10px 0"><input type="search" id="nw-q" placeholder="Une série ou un auteur" style="margin:0"><button type="button" class="fd-chip" id="nw-chercher">Chercher</button></div>
-    <h4 id="nw-titre"></h4><div id="nw-mes"></div>`;
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><small id="nw-date" style="color:var(--muted)"></small><button type="button" class="fd-chip" id="nw-maj">🔄 Actualiser</button></div><h4 id="nw-titre"></h4><div id="nw-mes"></div>`;
   const zone = id => document.getElementById(id);
-  const carte = a => `<a href="${E(lienSur(a.lien))}" target="_blank" rel="noopener" style="display:flex;gap:10px;margin:10px 0;text-decoration:none">
-    <span style="width:84px;height:64px;flex:none;border-radius:8px;overflow:hidden;background:var(--surface2);display:flex;align-items:center;justify-content:center">${lienSur(a.img) ? `<img src="${E(lienSur(a.img))}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : '📰'}</span>
-    <span style="min-width:0">${E(a.titre || 'Article')}<br><small style="color:var(--muted)">${E(a.source || '')}${Date.parse(a.date) ? ' · ' + new Date(a.date).toLocaleDateString('fr-FR') : ''}</small></span></a>`;
-  async function articles(q) {
-    const r = await envoyerAuSheet({ action: 'actu', q });
+  const carte = a => `<a href="${E(lienSur(a.lien))}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:4px;min-width:0;text-decoration:none">
+    <span style="position:relative;aspect-ratio:5/7;border-radius:8px;overflow:hidden;background:var(--surface2);box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center"><span>📰</span>${lienSur(a.img) ? `<img src="${E(lienSur(a.img))}" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</span>
+    <span style="font-size:.82em;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--text)">${E(a.titre || 'Article')}</span>
+    <small style="color:var(--muted)">${E(a.source || '')}${Date.parse(a.date) ? ' · ' + new Date(a.date).toLocaleDateString('fr-FR') : ''}</small></a>`;
+  const grille = l => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px">${l.map(carte).join('')}</div>`;
+  // chaque recherche n'est faite qu'une fois, jusqu'à « Actualiser » ou au redémarrage
+  const memo = new Map();
+  function articles(q) {
+    if (!memo.has(q)) memo.set(q, chercherArticles(q).catch(e => { memo.delete(q); throw e; }));
+    return memo.get(q);
+  }
+  async function chercherArticles(q) {
+    const r = await envoyerAuSheet({ action: 'actu', q, frais: 1 });
     if (!r || !Array.isArray(r.articles)) throw new Error('indisponible');
     return r.articles.filter(a => lienSur(a.lien));
   }
@@ -5522,7 +5530,8 @@
       l = tri(r.flatMap(x => x.value || [])).slice(0, 15); echec = r.every(x => x.status === 'rejected');
     } catch (e) { echec = true; }
     if (n !== demande) return;
-    z.innerHTML = l.map(carte).join('') || `<p class="info-note">${echec ? panne : 'Aucun article récent trouvé.'}</p>`;
+    z.innerHTML = l.length ? grille(l) : `<p class="info-note">${echec ? panne : 'Aucun article récent trouvé.'}</p>`;
+    zone('nw-date').textContent = heure ? 'Actualisé à ' + heure : '';
   }
   // les 6 séries et les 6 auteurs dont vous avez le plus d'albums
   async function mesSeries() {
@@ -5548,6 +5557,21 @@
     zone('nw-titre').textContent = 'Actu : ' + q;
     zone('nw-q').value = q; montrer([q]);
   }
+  let heure = '';
+  async function chargerTout() {
+    heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    await Promise.allSettled(['', 'nouveautés BD', 'festival BD', 'prix BD'].map(articles));
+    try {   // séries puis auteurs, pour ne pas lancer trop d'appels à la fois
+      await Promise.allSettled((await mesSeries()).map(articles));
+      await Promise.allSettled((await mesAuteurs()).map(articles));
+    } catch (e) {}
+  }
+  zone('nw-maj').onclick = () => {
+    memo.clear(); chargerTout();
+    const actif = zone('nw-rub').querySelector('button.on'), q = zone('nw-q').value.trim();
+    if (actif) ouvrirRubrique(actif.dataset.r); else if (q) chercherNom(q);
+  };
+  setTimeout(chargerTout, 1500);   // au démarrage de l'application
   zone('nw-rub').querySelectorAll('button').forEach(b => b.onclick = () => ouvrirRubrique(b.dataset.r));
   zone('nw-chercher').onclick = () => { const q = zone('nw-q').value.trim(); if (q) chercherNom(q); };
   zone('nw-q').onkeydown = e => { if (e.key === 'Enter') zone('nw-chercher').click(); };
