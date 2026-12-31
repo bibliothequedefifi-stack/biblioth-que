@@ -382,6 +382,8 @@
     .fd-legende { font-size: .85em; color: var(--muted); margin-bottom: 8px; }
     #detail-box .fd-vig-actions { display: flex; gap: 4px; margin-top: 4px; }
     #detail-box .fd-vig-actions button { flex: 1; width: auto; margin: 0; min-height: 36px; }
+    #view-news .fd-chip, #view-series .qdn { border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--text); padding: 8px 12px; }
+    #view-news a { color: var(--blue); }
     .fd-vigs { display: flex; gap: 12px; margin: 12px 0; }
     #detail-box .fd-vig { width: 100px; height: 140px; margin: 0; padding: 4px; border: 1px dashed var(--border); border-radius: 6px; background: var(--surface2); color: var(--text); font-size: .85em; overflow: hidden; }
     .fd-vig img { width: 100%; height: 100%; object-fit: cover; }
@@ -887,6 +889,7 @@
     <button class="tab" id="tab-series" onclick="switchTab('series')"><span class="ti">📚</span><span>Séries</span></button>
     <button class="tab" id="tab-envies" onclick="switchTab('envies')"><span class="ti">🛒</span><span>À acheter</span></button>
       <button class="tab" id="tab-export" onclick="switchTab('export')"><span class="ti">📤</span><span>Export</span></button>
+      <button class="tab" id="tab-news" onclick="switchTab('news')"><span class="ti">📰</span><span>News</span></button>
   </div>
 
   <!-- ACCUEIL -->
@@ -1475,7 +1478,8 @@
     <div class="bd-modal-box" id="series-box"></div>
   </div>
 
-  <!-- ONGLET EXPORT -->
+  <div id="view-news" class="card hidden"></div>
+<!-- ONGLET EXPORT -->
 <div id="view-export" class="card hidden">
 <h3 style="margin:0 0 4px;color:var(--text);">📤 Exporter</h3>
 <input type="hidden" id="pdf-contenu"><input type="hidden" id="pdf-tri">
@@ -5215,10 +5219,10 @@
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById('tab-' + (tab === 'rafale' ? 'ajout' : tab)).classList.add('active');
       
-      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', envies: 'view-envies', export: 'view-export' };
+      const vues = { accueil: 'view-accueil', ajout: 'form-ajout', rafale: 'form-rafale', pret: 'form-pret', stock: 'view-stock', biblio: 'view-biblio', series: 'view-series', envies: 'view-envies', export: 'view-export', news: 'view-news' };
       Object.keys(vues).forEach(k => document.getElementById(vues[k]).classList.toggle('hidden', tab !== k));
       { const v = document.getElementById(vues[tab]); if (v) { v.classList.remove('vue-entree'); void v.offsetWidth; v.classList.add('vue-entree'); } }
-      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series' || tab === 'export');
+      document.getElementById('reader').classList.toggle('hidden', tab === 'stock' || tab === 'biblio' || tab === 'accueil' || tab === 'series' || tab === 'export' || tab === 'news');
       document.getElementById('status').style.display = 'none';
       afficherIndexAz();
 
@@ -5319,6 +5323,7 @@
   const O = (c, x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   const boite = '<path d="M4 4h16v16H4z"/>';
   const AUTRES = {
+    '📰': '<path d="M4 5h13v14H5a2 2 0 01-2-2V9h3M17 8h4v9a2 2 0 01-4 0M9 9h5M9 13h5"/>',
     '✅': boite + '<path d="M8 12l3 3 5-6"/>', '✔': '<path d="M5 12l5 5 9-10"/>', '✓': '<path d="M5 12l5 5 9-10"/>', '📍': '<path d="M12 21s-7-6-7-12a7 7 0 0114 0c0 6-7 12-7 12z"/>' + O(0,12,9,2),
     '⏳': '<path d="M6 3h12M6 21h12M7 3c0 6 10 6 10 0M7 21c0-8 10-8 10 0"/>', '💾': '<path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/>', '⚠': '<path d="M12 3l10 18H2zM12 10v5M12 18h.01"/>',
     '🧾': '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', '⭐': '<path d="M12 3l3 6 6 1-4.5 4.5 1 6.5L12 18l-5.5 3 1-6.5L3 10l6-1z"/>', '💬': '<path d="M4 4h16v12H9l-5 4z"/>',
@@ -5467,6 +5472,113 @@
     window.addEventListener('afterprint', () => { document.body.classList.remove('impression'); z.innerHTML = ''; }, { once: true });
     window.print();
   };
+})();
+</script>
+<script>
+(() => {
+  const E = echapperHtml, jour = () => new Date().toLocaleDateString('sv-SE');
+  const lienNeuf = (q, texte) => `<a class="qdn fd-chip" style="display:inline-block;text-decoration:none;margin:4px 6px 0 0" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent('"' + q + '" BD nouveauté ' + new Date().getFullYear())}">📰 ${E(texte)}</a>`;
+  // « Quoi de neuf ? » sur les fiches et la page des séries
+  const ouvrir = ouvrirDetail;
+  ouvrirDetail = function (isbn, zone) {
+    ouvrir(isbn, zone);
+    const bd = detailBd, haut = document.querySelector('#detail-box .detail-top');
+    if (!bd || !haut) return;
+    const s = infoSerie(bd), auteurs = String(bd.auteur || '').split(/\s*[,;\/&]\s*/).filter(Boolean);
+    const d = document.createElement('div');
+    d.innerHTML = (s ? lienNeuf(s.nom, 'Quoi de neuf sur la série ?') : '') + auteurs.map(a => lienNeuf(a, 'Quoi de neuf : ' + a)).join('');
+    haut.after(d);
+  };
+  const vueSeries = document.getElementById('view-series');
+  new MutationObserver(() => vueSeries.querySelectorAll('.ser-bloc:not([data-qdn])').forEach(bloc => {
+    bloc.dataset.qdn = '1';
+    const nom = bloc.querySelector('.ser-ligne .n');
+    if (nom) bloc.insertAdjacentHTML('beforeend', lienNeuf(nom.textContent.trim(), 'Quoi de neuf ?'));
+  })).observe(vueSeries, { childList: true, subtree: true });
+
+  // ---- onglet News
+  const vue = document.getElementById('view-news');
+  vue.innerHTML = `<h3 style="margin:0;color:var(--text)">📰 News</h3><h4>Sorties attendues</h4><div id="nw-sorties"></div>
+    <h4>Nouveaux tomes de mes séries</h4><button type="button" class="action-btn" id="nw-chercher">🔎 Chercher maintenant</button><div id="nw-tomes"></div>
+    <h4>Actualité BD</h4><div id="nw-fil"></div>`;
+  const zone = id => document.getElementById(id);
+  const semaine = d => d && d <= jour() && d >= new Date(Date.now() - 7 * 864e5).toLocaleDateString('sv-SE');
+  function sorties() {
+    const l = [...envies].sort((a, b) => (a.sortie || '9999').localeCompare(b.sortie || '9999'));
+    zone('nw-sorties').innerHTML = l.map(e => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding:6px 0"><span>${E(e.titre || '?')}${semaine(e.sortie) ? ' <b style="color:var(--accent)">Sorti cette semaine</b>' : e.sortie ? `<br><small>${E(formaterDate(e.sortie))}</small>` : ''}</span><input type="date" class="ecriture" style="width:150px;margin:0" data-id="${E(e.id)}" value="${E(e.sortie || '')}" aria-label="Date de sortie"></div>`).join('') || '<p class="info-note">Votre liste « À acheter » est vide.</p>';
+    zone('nw-sorties').querySelectorAll('input').forEach(i => i.onchange = async () => {
+      const e = envies.find(x => x.id === i.dataset.id); if (!e || !peutEcrire()) return;
+      e.sortie = i.value; ecrireJson('bd_envies', envies);
+      try { await envoyerAuSheet({ ...e, action: 'envie_modifier' }); } catch (x) { afficherMessage('Date gardée sur cet appareil seulement.', '#fff3cd', '#856404'); }
+      sorties(); rappel();
+    });
+  }
+  function rappel() {
+    let r = zone('nw-rappel');
+    if (!r) { r = document.createElement('button'); r.id = 'nw-rappel'; r.type = 'button'; r.className = 'action-btn'; r.onclick = () => switchTab('news'); document.getElementById('view-accueil').appendChild(r); }
+    const n = lireJson('bd_envies', []).filter(e => semaine(e.sortie)).length;
+    r.classList.toggle('hidden', !n); r.textContent = `📰 ${n} album(s) attendu(s) sorti(s) cette semaine`;
+  }
+  // tomes au-delà du dernier possédé, d'après Google Books et la BnF
+  async function titresPour(nom) {
+    const q = encodeURIComponent(nom), titres = [], essais = await Promise.allSettled([
+      fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:%22${q}%22&orderBy=newest&maxResults=30&langRestrict=fr`),
+      fetchTexte(`https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.title%20all%20%22${q}%22&recordSchema=dublincore&maximumRecords=50`)]);
+    (essais[0].value?.items || []).forEach(i => titres.push([i.volumeInfo.title, i.volumeInfo.subtitle].filter(Boolean).join(' - ')));
+    if (essais[1].value) [...new DOMParser().parseFromString(essais[1].value, 'text/xml').getElementsByTagName('dc:title')].forEach(t => titres.push(t.textContent.split(' / ')[0]));
+    return { titres, panne: essais.every(x => x.status === 'rejected' || !x.value) };
+  }
+  function montrerTomes() {
+    const m = lireJson('bd_news_tomes', null);
+    if (!m) return;
+    zone('nw-tomes').innerHTML = `<p class="info-note">Dernière recherche : ${E(formaterDate(m.date))}${m.pannes ? `, ${m.pannes} série(s) sans réponse` : ''}. À vérifier avant de commander.</p>` +
+      (m.liste.map((x, i) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>${E(x.nom)}, tome ${x.n}</span><button type="button" class="ecriture fd-chip" data-i="${i}">Ajouter à acheter</button></div>`).join('') || 'Aucun nouveau tome repéré.');
+    zone('nw-tomes').querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+      const x = m.liste[b.dataset.i];
+      if (envieAjouter({ isbn: '', titre: `${x.nom}, tome ${x.n}`, auteur: '', type: 'BD', note: '', serie: x.nom, tome: String(x.n) })) { b.textContent = 'Ajouté'; b.disabled = true; sorties(); }
+    });
+  }
+  let enCours = false;
+  async function chercherTomes() {
+    if (enCours) return;
+    enCours = true;
+    const btn = zone('nw-chercher'); btn.disabled = true;
+    try {
+      await assurerStock();
+      const series = construireSeries().filter(g => g.nums.size), liste = []; let pannes = 0;
+      for (const [k, g] of series.entries()) {
+        btn.textContent = `⏳ ${k + 1} / ${series.length}`;
+        const max = Math.max(...g.nums), r = await titresPour(g.nom), vus = new Set();
+        if (r.panne) pannes++;
+        r.titres.forEach(t => {
+          const s = serieDepuisResultat({ titre: t }), i = s ? infoSerie({ serie: s }) : null;
+          if (i && i.cle === g.cle && i.num > max && i.num <= max + 5 && !vus.has(i.num)) { vus.add(i.num); liste.push({ nom: g.nom, n: i.num }); }
+        });
+      }
+      if (series.length) ecrireJson('bd_news_tomes', { date: jour(), liste, pannes });
+      montrerTomes();
+    } finally { enCours = false; btn.disabled = false; btn.textContent = '🔎 Chercher maintenant'; }
+  }
+  zone('nw-chercher').onclick = chercherTomes;
+  async function fil() {
+    zone('nw-fil').textContent = 'Chargement…';
+    try {
+      const r = await envoyerAuSheet({ action: 'actu' });
+      if (!r || !Array.isArray(r.articles) || !r.articles.length) throw 0;
+      zone('nw-fil').innerHTML = r.articles.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).filter(a => lienSur(a.lien))
+        .map(a => `<p style="margin:8px 0"><a href="${E(lienSur(a.lien))}" target="_blank" rel="noopener">${E(a.titre || 'Article')}</a><br><small>${E(a.source)}</small></p>`).join('');
+    } catch (e) { zone('nw-fil').textContent = 'Fil indisponible. Vérifiez que le script v17 est déployé et autorisé.'; }
+  }
+  const aller = switchTab;
+  switchTab = function (tab) {
+    aller(tab);
+    if (tab !== 'news') return;
+    envies = lireJson('bd_envies', []); sorties(); montrerTomes(); fil();
+    chargerEnvies().then(sorties).catch(() => {});
+    const m = lireJson('bd_news_tomes', null);   // recherche relancée si elle a plus d'une semaine
+    if (!m || Date.now() - Date.parse(m.date) > 7 * 864e5) chercherTomes();
+  };
+  rappel();
 })();
 </script>
 </body>
