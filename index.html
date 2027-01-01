@@ -5770,7 +5770,7 @@
 })();
 </script>
 <style>
-  body.n2 .tab:not(#tab-stock), body.n2 #view-stock .ecriture, body.n2 button[onclick^="ouvrirSeries"], body.n2 button[onclick^="toggleMenuCarte"], body.n2 #nw-rappel { display: none !important; }
+  body.n2 #btn-acces, body.n2 #acces, body.n2 .tab:not(#tab-stock), body.n2 #view-stock .ecriture, body.n2 button[onclick^="ouvrirSeries"], body.n2 button[onclick^="toggleMenuCarte"], body.n2 #nw-rappel { display: none !important; }
   #acces { position: fixed; inset: 0; z-index: 99000; background: var(--bg); color: var(--text); overflow: auto; padding: 16px; }
   #acces > div { max-width: 560px; margin: auto; }
   #acces.hidden, #btn-acces.hidden { display: none; }
@@ -5795,7 +5795,9 @@
     const n2 = estN2(), connecte = document.getElementById('verrou').classList.contains('hidden');
     document.body.classList.toggle('n2', n2);
     document.querySelectorAll('#view-stock p, #view-stock div, #view-stock small').forEach(x => { if (!x.children.length || x.querySelector(':scope > svg')) if (x.textContent.includes('Touchez une carte')) x.style.display = n2 ? 'none' : ''; });
-    bouton.classList.toggle('hidden', n2 || !connecte);
+    const n1 = connecte && localStorage.getItem('bd_niveau') === 'N1';
+    bouton.classList.toggle('hidden', !n1);
+    if (!n1) ecran.classList.add('hidden');
     if (n2 && connecte && ongletActif !== 'stock') switchTab('stock');
   };
   new MutationObserver(appliquer).observe(document.getElementById('verrou'), { attributes: true });
@@ -5833,7 +5835,7 @@
       charger();
     });
   }
-  bouton.onclick = () => { ecran.classList.remove('hidden'); $('acc-code').textContent = ''; charger(); };
+  bouton.onclick = () => { if (localStorage.getItem('bd_niveau') !== 'N1') return; ecran.classList.remove('hidden'); $('acc-code').textContent = ''; charger(); };
   $('acc-retour').onclick = () => { ecran.classList.add('hidden'); $('acc-code').textContent = ''; };
   $('acc-ajout').onclick = async () => {
     const nom = $('acc-nom').value.trim(), mail = $('acc-mail').value.trim();
