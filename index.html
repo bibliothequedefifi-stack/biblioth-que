@@ -2855,8 +2855,8 @@
         cover.innerHTML = src ? `<img src="${E(src)}" alt="Couverture">` : '+ Couverture';
       }
       const infos =
-        (titre ? `<h3 class="fa-titre">${E(titre)}</h3>` : `<div>${vide('Titre', 'titre')}</div>`) +
-        (auteur ? `<div class="fa-aut">${E(auteur)}</div>` : `<div>${vide('Auteur', 'auteur')}</div>`) +
+        (titre ? `<h3 class="fa-titre"><button type="button" class="fa-modif" onclick="faAller('titre')" aria-label="Modifier le titre">${E(titre)} ✏️</button></h3>` : `<div>${vide('Titre', 'titre')}</div>`) +
+        (auteur ? `<div class="fa-aut"><button type="button" class="fa-modif" onclick="faAller('auteur')" aria-label="Modifier l’auteur">${E(auteur)} ✏️</button></div>` : `<div>${vide('Auteur', 'auteur')}</div>`) +
         `<div class="fa-chips">` +
         (editeur ? plein(editeur, 'editeur') : vide('Éditeur', 'editeur')) +
         (type ? plein((TYPE_ICONES[type] || '') + ' ' + type, 'type') : vide('Type', 'type')) +
@@ -2866,7 +2866,7 @@
       const bloc = (id, html) => { const el = document.getElementById(id); if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; } };
       bloc('fa-infos', infos);
       bloc('fa-resume', `<div class="fa-lbl">Présentation</div>` + (resume
-        ? `<div class="fa-resume-txt">${E(resume)}</div>` + (resume.length > 220 ? `<button type="button" class="fa-plus" onclick="this.previousElementSibling.classList.toggle('ouvert');this.textContent=this.previousElementSibling.classList.contains('ouvert')?'Réduire':'Lire la suite'">Lire la suite</button>` : '')
+        ? `<div class="fa-resume-txt">${E(resume)}</div>` + `<button type="button" class="fa-plus" onclick="faAller('resume')">✏️ Modifier</button> ` + (resume.length > 220 ? `<button type="button" class="fa-plus" onclick="const t=this.parentElement.querySelector('.fa-resume-txt');t.classList.toggle('ouvert');this.textContent=t.classList.contains('ouvert')?'Réduire':'Lire la suite'">Lire la suite</button>` : '')
         : (cherche ? `<div class="fa-vide-bloc" style="border-style:solid;">Recherche de la présentation en cours…</div>`
           : `<button type="button" class="fa-vide-bloc" onclick="faAller('resume')">+ Aucune présentation trouvée : touchez pour l'écrire</button>`)));
       const b = document.getElementById('fa-bandeau');
@@ -5995,6 +5995,8 @@
 })();
 </script>
 <style>
+  .fa-modif { background: none; border: 0; padding: 4px 0; min-height: 36px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .fa-modif .ic { width: .8em; height: .8em; color: var(--accent); }
   .fa-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; margin: 4px 0; padding: 8px; border: 2px solid var(--accent); border-radius: 10px; background: var(--surface); }
   .fa-edit > * { margin: 0 !important; }
   .fa-edit > input, .fa-edit > textarea, .fa-edit > select, .fa-edit > div { flex: 1 1 100%; min-width: 0; }
