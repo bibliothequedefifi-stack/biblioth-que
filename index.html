@@ -2236,7 +2236,7 @@
         const t = setTimeout(() => { fin(); resolve(null); }, 15000);
         window[cb] = r => { fin(); resolve(r); };
         sc.onerror = () => { fin(); resolve(null); };
-        sc.src = SCRIPT_URL + '?callback=' + cb + '&payload=' + encodeURIComponent(JSON.stringify({ action: 'verifier_code', code: c })) + '&t=' + Date.now();
+        sc.src = SCRIPT_URL + '?callback=' + cb + '&payload=' + encodeURIComponent(JSON.stringify({ action: 'verifier_code', code: c, jeton: localStorage.getItem('bd_jeton') || '', utilisateur: localStorage.getItem('bd_utilisateur') || '' })) + '&t=' + Date.now();
         document.body.appendChild(sc);
       });
     }
@@ -2264,7 +2264,7 @@
     // Appel au script Google avec une vraie réponse (JSONP) : permet de savoir si ça a marché
     let cbCompteur = 0;
     function envoyerAuSheet(payload) {
-      payload = Object.assign({}, payload, { code: ACCES.code });
+      payload = Object.assign({}, payload, { code: ACCES.code, jeton: localStorage.getItem('bd_jeton') || '', utilisateur: localStorage.getItem('bd_utilisateur') || '' });
       if (payload.action === 'ticket_voir') payload = Object.assign({}, payload, { code: ACCES.code });
       if (ECRITURES.includes(payload.action)) {
         if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return Promise.resolve({ status: 'refuse' }); }
@@ -3294,7 +3294,7 @@
 
       const script = document.createElement('script');
       script.id = 'jsonp-stock';
-      script.src = SCRIPT_URL + '?callback=recevoirStock&code=' + encodeURIComponent(ACCES.code) + '&t=' + Date.now();
+      script.src = SCRIPT_URL + '?callback=recevoirStock&code=' + encodeURIComponent(ACCES.code) + '&utilisateur=' + encodeURIComponent(localStorage.getItem('bd_utilisateur') || '') + '&jeton=' + encodeURIComponent(localStorage.getItem('bd_jeton') || '') + '&t=' + Date.now();
       script.onerror = function() {
         if (container && !silencieux) {
           container.innerHTML = '<p style="text-align:center; color:#721c24;">❌ Impossible de lire le stock. Vérifiez le redéploiement en « Nouvelle version » dans Apps Script.</p>';
@@ -4129,7 +4129,7 @@
       if (ACCES.verifie && !peutEcrire()) { refuserEcriture(); return { status: 'refuse' }; }
       payload = Object.assign({}, payload, { code: ACCES.code });
       try {
-        const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, payload, { code: ACCES.code })) });
+        const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, payload, { code: ACCES.code, jeton: localStorage.getItem('bd_jeton') || '', utilisateur: localStorage.getItem('bd_utilisateur') || '' })) });
         const rep = await r.json();
         if (rep && rep.status === 'refuse' && rep.raison === 'admin') afficherMessage("🔒 Réservé à l'administrateur.", '#fff3cd', '#856404');
         else if (rep && rep.status === 'refuse') { ACCES.nom = ''; ACCES.ouvert = false; ACCES.verifie = true; majBadgeAcces(); refuserEcriture(); }
@@ -5746,7 +5746,7 @@
 <script>
 (() => {
   const v = document.createElement('div'); v.id = 'verrou';
-  v.innerHTML = '<form><h2 style="margin:0">Vifiboquèthe</h2><input type="password" id="verrou-code" placeholder="Votre code d’accès" autocomplete="current-password" aria-label="Code d’accès"><button>Entrer</button><div id="verrou-msg" role="status"></div></form>';
+  v.innerHTML = '<form><h2 style="margin:0">Vifiboquèthe</h2><input type="text" id="verrou-nom" placeholder="Nom d’utilisateur" autocomplete="username" autocapitalize="off" aria-label="Nom d’utilisateur"><input type="password" id="verrou-code" placeholder="Votre code d’accès" autocomplete="current-password" aria-label="Code d’accès"><button>Entrer</button><div id="verrou-msg" role="status"></div></form>';
   document.body.appendChild(v);
   const lire = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const ecrire = (k, x) => { try { localStorage.setItem(k, x); } catch (e) {} };
@@ -5756,7 +5756,7 @@
   const verif = appelVerif;
   appelVerif = async c => {
     const r = await verif(c);
-    if (r && r.status === 'succes' && r.niveau) { niveau = r.niveau; ecrire('bd_niveau', niveau); }
+    if (r && r.status === 'succes' && r.niveau) { niveau = r.niveau; ecrire('bd_niveau', niveau); ecrire('bd_jeton', r.jeton || ''); }
     return r;
   };
   function ouvrir() { v.classList.add('hidden'); majBadgeAcces(); chargerStock(null, true); }
@@ -5771,12 +5771,14 @@
       // code retiré ou faux : on efface les données gardées sur l'appareil
       if (!saisi) { try { localStorage.clear(); } catch (e) {} ecrireCodeStocke(''); }
       ACCES.code = ''; ACCES.nom = ''; stockCache = [];
-      msg.textContent = 'Code refusé.';
-    } else msg.textContent = r ? 'Le script v23 doit être déployé.' : 'Pas de réponse. Vérifiez la connexion.';
+      msg.textContent = 'Nom ou code refusé.';
+    } else if (r && r.status === 'bloque') msg.textContent = 'Trop d’essais aujourd’hui. Réessayez demain.';
+    else msg.textContent = r ? 'Le script v23 doit être déployé.' : 'Pas de réponse. Vérifiez la connexion.';
   }
-  v.querySelector('form').onsubmit = e => { e.preventDefault(); const c = document.getElementById('verrou-code').value.trim(); if (c) essayer(c, true); };
+  v.querySelector('form').onsubmit = e => { e.preventDefault(); const c = document.getElementById('verrou-code').value.trim(); const n = document.getElementById('verrou-nom').value.trim(); if (!n || !c) { document.getElementById('verrou-msg').textContent = 'Saisissez le nom et le code.'; return; } ecrire('bd_utilisateur', n); essayer(c, true); };
   const garde_ = lireCodeStocke();
-  if (garde_) essayer(garde_, false);
+  document.getElementById('verrou-nom').value = lire('bd_utilisateur');
+  if (garde_ && lire('bd_utilisateur')) essayer(garde_, false);
 })();
 </script>
 <style>
@@ -5854,6 +5856,37 @@
     if (r && r.nouveauCode) { montrerCode(r.nouveauCode, nom, mail); $('acc-nom').value = $('acc-mail').value = ''; charger(); }
   };
   appliquer();
+})();
+</script>
+<script>
+(() => {
+  const verrou = document.getElementById('verrou');
+  const ouverts = () => [...document.querySelectorAll('[id$="-modal"], #acces')].filter(m => !m.classList.contains('hidden') && getComputedStyle(m).display !== 'none').map(m => m.id);
+  const etat = () => JSON.stringify({ t: ongletActif, m: document.body.classList.contains('es-menu'), o: ouverts() });
+  let pile = [], sauter = false, applique = false, attente;
+  function noter() {
+    if (applique || !verrou.classList.contains('hidden')) return;
+    const s = etat();
+    if (!pile.length) { pile = [s]; history.replaceState({ vifi: 1 }, ''); return; }
+    if (s === pile[pile.length - 1]) return;
+    if (s === pile[pile.length - 2]) { pile.pop(); sauter = true; history.back(); }   // fermé avec un bouton de l'appli
+    else { pile.push(s); history.pushState({ vifi: pile.length }, ''); }
+  }
+  new MutationObserver(() => { clearTimeout(attente); attente = setTimeout(noter, 80); })
+    .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
+  window.addEventListener('popstate', () => {
+    if (sauter) { sauter = false; return; }
+    if (pile.length < 2) return;
+    pile.pop();
+    const p = JSON.parse(pile[pile.length - 1]);
+    applique = true;
+    ouverts().filter(id => !p.o.includes(id)).forEach(id => {
+      if (id === 'detail-modal') fermerDetail(); else document.getElementById(id).classList.add('hidden');
+    });
+    if (p.m) document.getElementById('tab-ajout').click();
+    else if (p.t !== ongletActif || document.body.classList.contains('es-menu')) switchTab(p.t);
+    setTimeout(() => { pile[pile.length - 1] = etat(); applique = false; }, 150);
+  });
 })();
 </script>
 </body>
