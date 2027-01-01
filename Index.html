@@ -3900,6 +3900,74 @@
       });
     })();
   </script>
+<script>
+// Extension Canal BD pour la recherche par EAN/ISBN
+async function chercherCanalBD(code) {
+  const res = await envoyerAuSheet({ action: "recherche_ean_canalbd", isbn: code });
+  if (!res || res.status !== "succes" || !res.titre) return null;
+  return {
+    titre: res.titre || "",
+    auteur: res.auteur || "",
+    editeur: res.editeur || "",
+    img: res.couverture || "",
+    source: "Canal BD",
+    serie: res.serie ? formaterSerie(res.serie, res.tome ? +res.tome : null) : "",
+    annee: res.annee || "",
+    pages: res.pages || "",
+    resume: res.resume || "",
+    type: "BD"
+  };
+}
+
+(function activerCanalBD() {
+  const ancienChercherCode = chercherCode;
+  chercherCode = async function(code) {
+    const clean = normCode(code);
+    const estLivre = /^(978|979)/.test(clean) || clean.length === 10;
+    if (estLivre) {
+      try {
+        const cbd = await chercherCanalBD(clean);
+        if (cbd && cbd.titre) {
+          const base = await ancienChercherCode(clean);
+          const r = base && base.r ? base.r : {};
+          return {
+            r: {
+              titre: cbd.titre || r.titre || "",
+              auteur: cbd.auteur || r.auteur || "",
+              editeur: cbd.editeur || r.editeur || "",
+              annee: cbd.annee || r.annee || "",
+              pages: cbd.pages || r.pages || "",
+              format: r.format || "",
+              extrait: r.extrait || "",
+              img: (cbd.img && !cbd.img.includes("openlibrary.org")) ? cbd.img : (r.img || cbd.img || ""),
+              serie: cbd.serie || r.serie || "",
+              resume: cbd.resume || r.resume || "",
+              type: "BD",
+              source: r.source ? "Canal BD + " + r.source : "Canal BD"
+            },
+            erreurs: base ? base.erreurs : 0,
+            total: (base ? base.total : 0) + 1
+          };
+        }
+      } catch (e) {}
+    }
+    return ancienChercherCode(code);
+  };
+
+  const ancienRechercherBDInterne = rechercherBDInterne;
+  rechercherBDInterne = async function(code) {
+    await ancienRechercherBDInterne(code);
+    const clean = normCode(code);
+    if (clean.length >= 8) {
+      const cbd = await chercherCanalBD(clean).catch(() => null);
+      if (cbd && cbd.resume && !document.getElementById("resume-ajout").value) {
+        document.getElementById("resume-ajout").value = cbd.resume;
+        document.getElementById("plus-details").open = true;
+      }
+    }
+  };
+})();
+</script>
 
 </body>
 </html>
