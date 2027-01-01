@@ -5022,6 +5022,7 @@
       let data;
       try { data = (await worker.recognize(dataUrl)).data; } finally { try { await worker.terminate(); } catch (e) {} }
       reco.texte = data.text || '';
+      if (reco.ctx !== 'envies' && remplirDepuisFiche(reco.texte)) return;   // photo d'une fiche avec libellés
       const cTexte = codeDansTexte(reco.texte);
       if (cTexte) { appliquerCode(cTexte); return; }
       const { propres, grandes } = lignesTitre(data.lines);
@@ -5035,6 +5036,34 @@
       lots.flat().forEach(r => { const k = normTxt(r.titre) + '|' + normTxt(r.auteur); if (!vus.has(k)) { vus.add(k); reco.liste.push(r); } });
       reco.liste = reco.liste.slice(0, 10);
       afficherChoixReco(requetes);
+    }
+    // « Série : …  Titre : …  Dessinateur : … » : chaque libellé lu remplit son champ
+    function champsDeFiche(texte) {
+      const LIB = '(S[ée]rie|Titre|Auteurs?|Dessin(?:ateur)?s?|Sc[ée]nar(?:io|iste)s?|[EÉée]diteur|Collection|Genre|Public|Rayon|Paru(?:tion)?(?: le)?|Prix(?: public)?|EAN|ISBN|(?:Nombre de |Nb )?[Pp]ages|Format)';
+      const t = ' ' + String(texte).replace(/\s+/g, ' ') + ' ';
+      const re = new RegExp(LIB + '\\s*:\\s*', 'gi'), trouves = [...t.matchAll(re)], c = {};
+      trouves.forEach((m, i) => {
+        const k = normTxt(m[1]), v = t.slice(m.index + m[0].length, i + 1 < trouves.length ? trouves[i + 1].index : m.index + m[0].length + 60).replace(/\s*Paru(?:tion)? le\b.*$/i, '').trim();
+        if (v && !c[k]) c[k] = v;
+      });
+      const prem = (...d) => { const k = Object.keys(c).find(x => d.some(y => x.startsWith(y))); return k ? c[k] : ''; };
+      const paru = (t.match(/Paru(?:tion)?(?: le)?\s*:?\s*[^:]{0,20}?((?:19|20)\d\d)/i) || [])[1] || '';
+      const serie = prem('serie'), tome = (serie.match(/\bT(?:ome)?\s?(\d{1,3})\b/i) || t.match(/\bTome\s(\d{1,3})\b/i) || [])[1] || '';
+      const auteurs = [...new Set([prem('auteur'), prem('dessin'), prem('scenar')].filter(Boolean).map(a => a.replace(/[,.…\s]+$/, '')))];
+      return { trouves: Object.keys(c).length, titre: prem('titre'), serie: serie.replace(/\s*\bT(?:ome)?\s?\d{1,3}\b.*$/i, '').replace(/[,\s]+$/, ''), tome,
+        auteur: auteurs.join(', '), editeur: prem('editeur'), annee: paru, pages: (prem('nombre de pages', 'nb pages', 'pages').match(/\d+/) || [''])[0],
+        format: prem('format'), isbn: ((prem('ean', 'isbn').replace(/[\s-]/g, '').match(/\d{12,13}/)) || [''])[0] };
+    }
+    function remplirDepuisFiche(texte) {
+      const f = champsDeFiche(texte);
+      if (f.trouves < 2 || !(f.titre || f.serie)) return false;
+      const photo = reco.photo;
+      fermerReco(); switchTab('ajout'); ouvrirFormAjout();
+      ['isbn', 'titre', 'auteur', 'editeur', 'annee', 'pages', 'format'].forEach(id => { const x = document.getElementById(id); if (x && f[id]) { x.value = f[id]; x.dispatchEvent(new Event('input', { bubbles: true })); } });
+      if (f.serie) definirSerieForm('', f.serie, f.tome ? +f.tome : null);
+      verifierDoublon();
+      afficherMessage('✅ Champs lus sur la photo : vérifiez-les avant d’enregistrer.', '#d4edda', '#155724');
+      return true;
     }
     function afficherChoixReco(requetes) {
       const ajout = reco.ctx !== 'envies';
