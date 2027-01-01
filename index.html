@@ -5198,22 +5198,30 @@
 
     // ----- Réception d'un partage Android (Partager → Vifiboquèthe) : l'EAN va dans « À acheter » -----
     let partageEnAttente = null;
-    function lirePartage() {
+    function lirePartage(adresse) {
       try {
-        const q = new URLSearchParams(location.search);
-        if (!(q.has('text') || q.has('title') || q.has('url'))) return;
-        partageEnAttente = { text: q.get('text') || '', title: q.get('title') || '', url: q.get('url') || '' };
-        history.replaceState(null, '', location.pathname);                      // l'adresse redevient propre
-        let n = 0;
-        const t = setInterval(() => { if (traiterPartage() || ++n > 80) clearInterval(t); }, 500);
+        const q = new URLSearchParams(typeof adresse === 'string' ? new URL(adresse).search : location.search);
+        let d = null;
+        if (q.has('text') || q.has('title') || q.has('url')) {
+          d = { text: q.get('text') || '', title: q.get('title') || '', url: q.get('url') || '' };
+          history.replaceState(history.state, '', location.pathname);            // l'adresse redevient propre
+          try { sessionStorage.setItem('partage', JSON.stringify(d)); } catch (e) {}
+        } else { try { d = JSON.parse(sessionStorage.getItem('partage')); } catch (e) {} }
+        if (!d) return;
+        partageEnAttente = d;
+        const t = setInterval(() => { if (traiterPartage()) clearInterval(t); }, 500);   // attend la connexion, sans limite
       } catch (e) {}
     }
     function traiterPartage() {
       const d = partageEnAttente; if (!d) return true;
-      if (!ACCES.verifie) return false;                                          // attend la vérification du code
-      if (!peutEcrire()) { if (!document.getElementById('code-modal').classList.contains('hidden')) return false; ouvrirCode('Entrez votre code pour ajouter ce code-barres à la liste À acheter.'); return false; }
+      const verrou = document.getElementById('verrou');
+      if (verrou && !verrou.classList.contains('hidden')) return false;          // attend nom + code
+      try { sessionStorage.removeItem('partage'); } catch (e) {}
+      if (!peutEcrire()) { partageEnAttente = null; afficherMessage('Votre accès ne permet pas d’ajouter.', '#fff3cd', '#856404'); return true; }
       partageEnAttente = null;
-      const m = /97[89]\d{10}/.exec((d.text + ' ' + d.title).replace(/[\s.-]/g, ''));
+      const tout = [d.text, d.title, d.url].join(' | ').replace(/(\d)[ .-](?=\d)/g, '$1');
+      // ISBN d'abord, sinon tout code EAN (13 chiffres) ou UPC (12)
+      const m = /97[89]\d{10}/.exec(tout) || /(?<!\d)\d{12,13}(?!\d)/.exec(tout);
       switchTab('envies');
       if (m) {
         document.getElementById('envie-code').value = m[0];
@@ -5227,7 +5235,9 @@
       return true;
     }
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
-    window.addEventListener('load', lirePartage);
+    window.addEventListener('load', () => lirePartage());
+    // application déjà ouverte : le partage arrive sans rechargement
+    if (window.launchQueue) launchQueue.setConsumer(x => { if (x.targetURL && x.targetURL !== location.href) lirePartage(x.targetURL); });
     function switchTab(tab) {
       if (['ajout', 'rafale', 'pret', 'envies'].includes(tab) && !peutEcrire()) { ouvrirCode('Cette partie demande un code (le mode consultation ne permet que de voir le stock, les zones et les séries).'); return; }
       ongletActif = tab;
@@ -5953,6 +5963,22 @@
     dl.innerHTML = connus(g).sort((a, b) => a.localeCompare(b, 'fr')).map(v => `<option value="${echapperHtml(v)}">`).join('');
     t.setAttribute('list', dl.id);
   });
+})();
+</script>
+<script>
+(() => {
+  // recherche de l'EAN chez Canal BD, ouverte dans le navigateur
+  const champ = document.getElementById('isbn');
+  const a = document.createElement('a');
+  a.target = '_blank'; a.rel = 'noopener'; a.textContent = '🔎 Chercher cet EAN sur Canal BD';
+  a.style.cssText = 'display:inline-block;margin:0 0 10px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);font-weight:700;text-decoration:none';
+  const maj = () => {
+    const code = champ.value.replace(/\D/g, '');
+    a.href = code.length >= 12 ? 'https://www.google.com/search?q=' + encodeURIComponent('site:canalbd.net "' + code + '"') : 'https://www.canalbd.net/';
+  };
+  champ.after(a); maj();
+  ['input', 'change'].forEach(t => champ.addEventListener(t, maj));
+  a.addEventListener('click', maj);
 })();
 </script>
 </body>
