@@ -1540,7 +1540,9 @@
       <label>Commentaire</label><input type="text" id="edit-commentaire">
       <label>Commentaire 2</label><input type="text" id="edit-commentaire2">
       <label>Commentaire 3</label><input type="text" id="edit-commentaire3">
-      <label>Étoiles</label><div id="etoiles-edit" style="display:flex;gap:4px;margin-bottom:10px;"></div><input type="hidden" id="edit-note"><label>Année</label><input type="text" id="edit-annee" inputmode="numeric"><label>Pages</label><input type="text" id="edit-pages" inputmode="numeric"><label>Format</label><input type="text" id="edit-format"><label>Lien vers un extrait</label><input type="url" id="edit-extrait">
+      <label>Étoiles</label><div id="etoiles-edit" style="display:flex;gap:4px;margin-bottom:10px;"></div><input type="hidden" id="edit-note"><label>Lecture</label><select id="edit-lu"><option value="">Non renseigné</option><option>À lire</option><option>En cours</option><option>Lu</option></select>
+      <label>Prix d'achat (€)</label><input type="text" id="edit-prix" inputmode="decimal"><label>État</label><select id="edit-etat"><option value="">Non renseigné</option><option>Neuf</option><option>Très bon</option><option>Bon</option><option>Abîmé</option></select>
+      <label><input type="checkbox" id="edit-eo" style="width:auto"> Édition originale</label><label>Année</label><input type="text" id="edit-annee" inputmode="numeric"><label>Pages</label><input type="text" id="edit-pages" inputmode="numeric"><label>Format</label><input type="text" id="edit-format"><label>Lien vers un extrait</label><input type="url" id="edit-extrait">
       <label>Présentation</label><textarea id="edit-resume" rows="4" placeholder="Résumé / quatrième de couverture"></textarea>
       <div class="bd-modal-btns">
         <button style="background:#27ae60;" id="btn-edit-save" onclick="sauvegarderEditionBD()">💾 Enregistrer</button>
@@ -2050,7 +2052,8 @@
       document.getElementById('edit-commentaire2').value = bd.commentaire2 || '';
       document.getElementById('edit-commentaire3').value = bd.commentaire3 || '';
       document.getElementById('edit-resume').value = bd.resume || '';
-      ['annee', 'pages', 'format', 'extrait', 'note'].forEach(k => document.getElementById('edit-' + k).value = bd[k] || '');
+      ['annee', 'pages', 'format', 'extrait', 'note', 'lu', 'prix', 'etat'].forEach(k => document.getElementById('edit-' + k).value = bd[k] || '');
+      document.getElementById('edit-eo').checked = bd.eo === 'oui';
       window.dessinerEtoiles?.('etoiles-edit', 'edit-note');
       document.getElementById('edit-type').value = TYPES.includes(bd.type) ? bd.type : '';
       majLibelles('edit');
@@ -2314,6 +2317,10 @@
         resume: document.getElementById('edit-resume').value.trim(),
         annee: document.getElementById('edit-annee').value.trim(),
         note: document.getElementById('edit-note').value || '0',
+        lu: document.getElementById('edit-lu').value,
+        prix: document.getElementById('edit-prix').value.trim(),
+        etat: document.getElementById('edit-etat').value,
+        eo: document.getElementById('edit-eo').checked ? 'oui' : '',
         pages: document.getElementById('edit-pages').value.trim(),
         format: document.getElementById('edit-format').value.trim(),
         extrait: document.getElementById('edit-extrait').value.trim(),
@@ -5417,27 +5424,8 @@
     const s = document.createElement('div');
     const infos = [bd.lu, bd.prix ? euros(bd.prix).toFixed(2) + ' €' : '', bd.etat, bd.eo === 'oui' ? 'Édition originale' : ''].filter(Boolean).map(E).join(' · ');
     s.innerHTML = `<div style="margin-top:10px" aria-label="Note : ${note} sur 5">${etoiles(note)}</div><div>${infos}</div>
-      <button type="button" class="ecriture fd-chip">Ma lecture et valeur</button>
-      <div class="hidden"><label>Lecture</label><select data-k="lu">${opts(['', 'À lire', 'En cours', 'Lu'], bd.lu || '')}</select>
-      <label>Note</label><div class="notes" style="display:flex;gap:4px"></div>
-      <label>Prix d'achat (€)</label><input data-k="prix" inputmode="decimal" value="${E(bd.prix || '')}">
-      <label>État</label><select data-k="etat">${opts(['', 'Neuf', 'Très bon', 'Bon', 'Abîmé'], bd.etat || '')}</select>
-      <label><input type="checkbox" data-eo style="width:auto" ${bd.eo === 'oui' ? 'checked' : ''}> Édition originale</label>
-      <button type="button" class="fd-chip ok">Enregistrer</button></div>`;
+`;
     haut.after(s);
-    const zoneNotes = s.querySelector('.notes');
-    const dessiner = () => {
-      zoneNotes.innerHTML = [1, 2, 3, 4, 5].map(k => `<button type="button" class="etoile" style="width:44px;min-height:44px;margin:0;padding:0;cursor:pointer;background:var(--surface2);font-size:1.5em" aria-label="${k} sur 5">${etoiles(k <= note ? 5 : 0).split('</svg>')[0]}</svg></button>`).join('');
-      [...zoneNotes.children].forEach((b, i) => b.onclick = () => { note = note === i + 1 ? 0 : i + 1; dessiner(); });   // retoucher la même étoile = 0
-    };
-    dessiner();
-    s.querySelector('.ecriture').onclick = () => s.lastElementChild.classList.toggle('hidden');
-    s.querySelector('.ok').onclick = async () => {
-      const maj = { note: String(note), eo: s.querySelector('[data-eo]').checked ? 'oui' : '' };
-      s.querySelectorAll('[data-k]').forEach(x => maj[x.dataset.k] = x.value.trim());
-      try { await enregistrerChamps(bd, maj); Object.assign(bd, maj); ouvrirDetail(bd.isbn, bd.zone || ''); afficherMessage('✅ Enregistré', '#d4edda', '#155724'); }
-      catch (e) { afficherMessage('❌ Enregistrement impossible', '#f8d7da', '#721c24'); }
-    };
   };
 
   // ---- accueil : que lire, prochains tomes, statistiques
@@ -5886,6 +5874,82 @@
     if (p.m) document.getElementById('tab-ajout').click();
     else if (p.t !== ongletActif || document.body.classList.contains('es-menu')) switchTab(p.t);
     setTimeout(() => { pile[pile.length - 1] = etat(); applique = false; }, 150);
+  });
+})();
+</script>
+<style>
+  #code-modal { display: none !important; }
+  .alerte-saisie { margin: -4px 0 10px; padding: 8px 10px; border: 2px solid var(--accent); border-radius: 8px; background: var(--surface2); color: var(--text); font-size: .9em; }
+  .alerte-saisie button { display: block; margin: 6px 0 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; }
+</style>
+<script>
+(() => {
+  // un seul écran d'accès (nom + code) ; le cadenas sert à se déconnecter
+  ouvrirCode = () => {};
+  const badge = document.getElementById('badge-acces');
+  badge.title = 'Se déconnecter';
+  badge.onclick = () => {
+    if (!confirm('Se déconnecter de cet appareil ?')) return;
+    ecrireCodeStocke(''); try { ['bd_utilisateur', 'bd_jeton', 'bd_niveau'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    location.reload();
+  };
+
+  // ---- aide à la saisie : mêmes noms, mêmes articles, ordre prénom / nom
+  const CHAMPS = ['titre', 'auteur', 'editeur', 'serie', 'edit-titre', 'edit-auteur', 'edit-editeur', 'edit-serie', 'em-titre', 'em-auteur', 'em-serie'];
+  const genre = id => id.replace(/^(edit|em)-/, '');
+  const ARTICLES = /^(le|la|les|l|un|une|des|the|der|die|das)$/;
+  const brut = s => normTxt(String(s)).replace(/[^a-z0-9]+/g, ' ').trim();
+  const mots = s => brut(s).split(' ').filter(m => m && !ARTICLES.test(m));
+  const cle = s => mots(s).sort().join(' ');
+  function distance(a, b) {
+    let p = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+    return p[b.length];
+  }
+  const couper = (v, g) => g === 'auteur' ? String(v || '').split(/\s*[,;\/&]\s*/).map(x => x.trim()).filter(Boolean) : [String(v || '').trim()].filter(Boolean);
+  const connus = g => [...new Set(stockCache.flatMap(b => couper(b[g], g)))];
+  function ressemblance(valeur, liste, g) {
+    if (liste.includes(valeur)) return null;
+    const k = cle(valeur), plat = mots(valeur).join(' ');
+    const meme = liste.find(x => cle(x) === k);
+    if (k && meme) return meme;
+    if (g === 'titre' || plat.length < 5) return null;   // deux titres proches sont souvent différents
+    return liste.find(x => { const q = mots(x).join(' '); return plat.replace(/\d/g, '') !== q.replace(/\d/g, '') && Math.abs(q.length - plat.length) < 3 && distance(q, plat) <= (plat.length > 9 ? 2 : 1); }) || null;
+  }
+  function problemes(champ) {
+    const g = genre(champ.id), v = champ.value.trim(), liste = connus(g), out = [];
+    if (!v) return out;
+    // « Nom, Prénom » déjà connu dans l'autre sens : on compare la saisie entière
+    const entier = g === 'auteur' && v.includes(',') && liste.find(x => cle(x) === cle(v) && x !== v);
+    if (entier) return [{ de: v, vers: entier }];
+    couper(v, g).forEach(part => { const vers = ressemblance(part, liste, g); if (vers) out.push({ de: part, vers }); });
+    return out;
+  }
+  const vus = new WeakMap();
+  function controler(champ) {
+    let zone = champ.nextElementSibling;
+    if (!zone || !zone.classList.contains('alerte-saisie')) { zone = document.createElement('div'); zone.className = 'alerte-saisie'; zone.setAttribute('role', 'alert'); champ.after(zone); }
+    const l = problemes(champ);
+    zone.style.display = l.length ? '' : 'none';
+    zone.textContent = '';
+    l.forEach(x => {
+      const t = document.createElement('div'); t.textContent = genre(champ.id) === 'titre' ? `⚠ Titre proche déjà présent : « ${x.vers} ». Doublon ?` : `⚠ « ${x.de} » ressemble à « ${x.vers} » déjà enregistré.`;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = `Utiliser « ${x.vers} »`;
+      b.onclick = () => { champ.value = champ.value.replace(x.de, x.vers); champ.dispatchEvent(new Event('input', { bubbles: true })); champ.dispatchEvent(new Event('change', { bubbles: true })); controler(champ); };
+      zone.append(t, b);
+    });
+    // les grands champs repliés s'ouvrent pour que l'alerte se voie
+    if (l.length) champ.closest('details')?.setAttribute('open', '');
+  }
+  // saisie au clavier comme remplissage automatique par la recherche
+  setInterval(() => CHAMPS.forEach(id => { const c = document.getElementById(id); if (c && vus.get(c) !== c.value) { vus.set(c, c.value); controler(c); } }), 600);
+  // propositions de ce qui existe déjà
+  document.addEventListener('focusin', e => {
+    const t = e.target; if (t.tagName !== 'INPUT' || !['editeur', 'titre'].includes(genre(t.id))) return;
+    const g = genre(t.id); let dl = document.getElementById('dl-' + g);
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'dl-' + g; document.body.appendChild(dl); }
+    dl.innerHTML = connus(g).sort((a, b) => a.localeCompare(b, 'fr')).map(v => `<option value="${echapperHtml(v)}">`).join('');
+    t.setAttribute('list', dl.id);
   });
 })();
 </script>
