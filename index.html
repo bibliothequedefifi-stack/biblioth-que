@@ -5994,20 +5994,76 @@
   });
 })();
 </script>
+<style>
+  .fa-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; margin: 4px 0; padding: 8px; border: 2px solid var(--accent); border-radius: 10px; background: var(--surface); }
+  .fa-edit > * { margin: 0 !important; }
+  .fa-edit > input, .fa-edit > textarea, .fa-edit > select, .fa-edit > div { flex: 1 1 100%; min-width: 0; }
+  .fa-edit > button.fa-ok { min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 700; cursor: pointer; }
+  #view-series .ser-bloc > summary { position: relative; padding-left: 66px; min-height: 76px; perspective: 300px; }
+  .ser-couv { position: absolute; left: 8px; top: 8px; width: 48px; height: 66px; object-fit: cover; border-radius: 6px; box-shadow: var(--shadow); }
+  .ser-couv.tourne { animation: tourne .7s ease; }
+  @keyframes tourne { from { transform: rotateY(-90deg) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>
 <script>
 (() => {
-  // recherche de l'EAN chez Canal BD, ouverte dans le navigateur
-  const champ = document.getElementById('isbn');
-  const a = document.createElement('a');
-  a.target = '_blank'; a.rel = 'noopener'; a.textContent = '🔎 Chercher cet EAN sur Canal BD';
-  a.style.cssText = 'display:inline-block;margin:0 0 10px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);font-weight:700;text-decoration:none';
-  const maj = () => {
-    const code = champ.value.replace(/\D/g, '');
-    a.href = code.length >= 12 ? 'https://www.google.com/search?q=' + encodeURIComponent('site:canalbd.net "' + code + '"') : 'https://www.canalbd.net/';
+  // ---- création : on saisit directement dans la carte, à côté de la couverture
+  const $ = id => document.getElementById(id);
+  let edition = null;
+  function fermer() {
+    if (!edition) return;
+    const e = edition; edition = null;
+    e.deplaces.forEach(([el, repere]) => { repere.replaceWith(el); el.dispatchEvent(new Event('change', { bubbles: true })); });
+    e.boite.remove();
+    ['fa-infos', 'fa-resume'].forEach(id => $(id).dataset.sig = '');
+    majFicheAjout();
+  }
+  const dessiner = majFicheAjout;
+  majFicheAjout = function () { if (!edition) return dessiner.apply(this, arguments); };
+  const allerAvant = faAller;
+  faAller = function (cle) {
+    if (cle === 'couverture') return allerAvant(cle);
+    const bouton = window.event && window.event.target.closest('button');
+    fermer();
+    const cibles = { titre: ['titre'], auteur: ['auteur'], editeur: ['editeur'], serie: ['serie', 'tome'], type: ['type-chips'], resume: ['resume-ajout'] }[cle];
+    const elements = cle === 'zone' ? [document.querySelector('#ajout-corps .zone-picker')] : (cibles || []).map($);
+    if (!bouton || !elements.length || elements.some(x => !x)) return allerAvant(cle);
+    // le bouton peut avoir été redessiné par fermer() : on le retrouve
+    const place = bouton.isConnected ? bouton : [...document.querySelectorAll('#fa-fiche button')].find(b => b.getAttribute('onclick') === bouton.getAttribute('onclick'));
+    if (!place) return allerAvant(cle);
+    const boite = document.createElement('div'); boite.className = 'fa-edit';
+    const deplaces = elements.map(el => { const repere = document.createComment('saisie'); el.replaceWith(repere); boite.appendChild(el); return [el, repere]; });
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'fa-ok'; ok.textContent = 'OK'; ok.onclick = fermer;
+    boite.appendChild(ok);
+    place.replaceWith(boite);
+    edition = { boite, deplaces };
+    boite.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); fermer(); } };
+    const champ = boite.querySelector('input:not([type=hidden]), textarea, select'); if (champ) champ.focus();
   };
-  champ.after(a); maj();
-  ['input', 'change'].forEach(t => champ.addEventListener(t, maj));
-  a.addEventListener('click', maj);
+  ['envoyerAjout', 'switchTab'].forEach(n => { const f = window[n]; window[n] = function () { fermer(); return f.apply(this, arguments); }; });
+
+  // ---- séries : les couvertures possédées défilent toutes les 3 secondes
+  const vue = $('view-series');
+  const poser = () => vue.querySelectorAll('.ser-bloc:not([data-couv])').forEach(bloc => {
+    const nom = bloc.querySelector('.ser-ligne .n'), g = nom && construireSeries().find(x => x.nom === nom.textContent.trim());
+    if (!g) return;
+    bloc.dataset.couv = '1';
+    const l = [...g.items].sort((a, b) => (a.num || 0) - (b.num || 0)).map(i => i.bd).map(b => b.couverture || (b.isbn && !estCodeInterne(b.isbn) ? `https://covers.openlibrary.org/b/isbn/${b.isbn}-M.jpg?default=false` : '')).filter(Boolean);
+    if (!l.length) return;
+    const img = document.createElement('img'); img.className = 'ser-couv'; img.alt = ''; img.src = l[0];
+    img.liste = l; img.rang = 0;
+    img.onerror = () => { img.liste = img.liste.filter(u => u !== img.getAttribute('src')); if (img.liste.length) img.src = img.liste[0]; else img.style.visibility = 'hidden'; };
+    bloc.querySelector('summary').appendChild(img);
+  });
+  new MutationObserver(poser).observe(vue, { childList: true, subtree: true });
+  setInterval(() => {
+    if (vue.classList.contains('hidden') || document.hidden) return;
+    vue.querySelectorAll('.ser-couv').forEach(img => {
+      if (img.liste.length < 2) return;
+      img.rang = (img.rang + 1) % img.liste.length;
+      img.classList.remove('tourne'); void img.offsetWidth;
+      img.src = img.liste[img.rang]; img.classList.add('tourne');
+    });
+  }, 3000);
 })();
 </script>
 </body>
