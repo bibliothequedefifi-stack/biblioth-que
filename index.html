@@ -2439,6 +2439,7 @@
     html5QrcodeScanner.render((decodedText) => {
       if (navigator.vibrate) navigator.vibrate(100);
       
+      if (document.body.classList.contains('es-menu')) { window.esScan?.(decodedText); return; }
       if (ongletActif === 'ajout') {
         document.getElementById('isbn').value = decodedText;
         window._scanRapide = true;
@@ -6066,6 +6067,97 @@
       img.src = img.liste[img.rang]; img.classList.add('tourne');
     });
   }, 3000);
+})();
+</script>
+<script>
+(() => {
+  // « Ajouter » ouvre directement la fiche : plus d'écran intermédiaire « Photo / À la main »
+  const aller = switchTab;
+  switchTab = function (tab) {
+    aller.apply(this, arguments);
+    if (ongletActif === 'ajout' && document.getElementById('ajout-corps').classList.contains('hidden')) {
+      ouvrirFormAjout();
+      setTimeout(() => document.activeElement?.blur?.(), 400);   // pas de clavier qui masque la caméra
+    }
+  };
+})();
+</script>
+<style>
+  body.es-menu #reader { display: block !important; border-radius: 18px; overflow: hidden; }
+  #es-saisie, #es-carte { display: none; color: var(--text); }
+  body.es-menu #es-saisie { display: flex; gap: 8px; margin: 10px 0; }
+  body.es-menu #es-carte.plein { display: block; }
+  #es-saisie input { flex: 1; min-width: 0; margin: 0; }
+  #es-saisie button, #es-carte button { min-height: 48px; margin: 0; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; }
+  body.es-menu #mode-es { grid-template-columns: 1fr; gap: 8px; }
+  body.es-menu #mode-es button { min-height: 66px; flex-direction: row; justify-content: flex-start; gap: 14px; padding: 8px 16px; border: 1px solid var(--border); font-size: 1.05em; text-align: left; }
+  body.es-menu #mode-es .ic { width: 28px; height: 28px; flex: none; }
+  #mode-es small { display: none; font-weight: 400; color: var(--muted); }
+  body.es-menu #mode-es small { display: block; margin-left: auto; text-align: right; }
+  body.es-menu.es-resultat #reader, body.es-menu.es-resultat #es-saisie, body.es-menu.es-resultat #mode-es { display: none !important; }
+  #es-carte .es-album { display: flex; gap: 14px; padding: 14px; margin: 10px 0; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+  #es-carte img { width: 90px; height: 126px; object-fit: cover; border-radius: 8px; flex: none; }
+  #es-carte .es-act { display: block; width: 100%; margin-top: 8px; text-align: left; min-height: 56px; }
+  #es-carte .es-act.principal { background: var(--primary); border-color: var(--primary); color: #fff; }
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), E = echapperHtml, barre = $('mode-es');
+  const saisie = document.createElement('div'); saisie.id = 'es-saisie';
+  saisie.innerHTML = '<input type="text" id="es-code" inputmode="numeric" placeholder="Ou tapez le code-barres" aria-label="Code-barres"><button type="button" id="es-ok">OK</button><button type="button" id="es-photo">📷 Photo</button>';
+  const carte = document.createElement('div'); carte.id = 'es-carte';
+  barre.before(saisie, carte);
+  const details = {};
+  barre.querySelectorAll('button').forEach(b => { const s = document.createElement('small'); b.appendChild(s); details[b.dataset.m] = s; });
+  function compter() {
+    const prets = stockCache.filter(b => b.statut === 'Prêté').length, achats = lireJson('bd_envies', []).length;
+    details.ajout.textContent = 'Créer une fiche'; details.rafale.textContent = 'Plusieurs albums, une case';
+    details.pret.textContent = prets ? `${prets} prêt(s) en cours` : 'Aucun prêt en cours';
+    details.envies.textContent = `${achats} dans la liste`;
+  }
+  const effacer = () => { carte.className = ''; carte.textContent = ''; $('es-code').value = ''; dernier = ''; document.body.classList.remove('es-resultat'); };
+  let dernier = '';
+  function aller(mode, code, retour) {
+    effacer(); switchTab(mode);
+    if (ongletActif !== mode) return;
+    const champ = $({ ajout: 'isbn', rafale: 'rafale-code', pret: 'isbn-pret', envies: 'envie-code' }[mode]);
+    champ.value = code;
+    if (mode === 'ajout') { window._scanRapide = true; rechercherBD(code); }
+    else if (mode === 'envies') envieScan(code);
+    else if (mode === 'pret' && retour) $('pt-opt-entree').click();
+  }
+  window.esScan = async brut => {
+    const code = normCode(String(brut).trim());
+    if (!code || code === dernier) return;     // la caméra relit le même code en boucle
+    dernier = code;
+    await assurerStock();
+    const bd = stockCache.find(b => normCode(String(b.isbn || '')) === code);
+    const s = bd && infoSerie(bd), prete = bd && bd.statut === 'Prêté';
+    const actions = !bd ? [['ajout', '➕ Ajouter au stock'], ['envies', '🛒 Mettre dans « À acheter »']]
+      : [['pret', prete ? '📥 Enregistrer le retour' : '📤 Prêter', prete], ['rafale', '⚡ Changer de case'], ['ajout', '➕ Ajouter un 2e exemplaire']];
+    carte.innerHTML = '<button type="button" id="es-autre">← Scanner un autre</button><div class="es-album">' +
+      (bd ? (lienSur(bd.couverture) ? `<img src="${E(lienSur(bd.couverture))}" alt="">` : '') +
+        `<div>${s ? `<div style="font-size:1.35em;font-weight:800">${E(s.nom)}</div><div style="color:var(--accent);font-weight:700">${s.num != null ? 'Tome ' + s.num : ''}</div>` : ''}<div>${E(bd.titre || 'Sans titre')}</div><div style="margin-top:8px;font-weight:700">${prete ? 'Prêté à ' + E(bd.emprunteur || '?') : 'Dans le stock' + (bd.zone ? ', zone ' + E(bd.zone) : ', non rangé')}</div></div>`
+        : `<div><b>Album absent du stock</b><br>${E(code)}</div>`) + '</div>' +
+      actions.map(([m, t, r], i) => `<button type="button" class="es-act${i ? '' : ' principal'}" data-m="${m}" data-r="${r ? 1 : ''}">${t}</button>`).join('');
+    carte.className = 'plein'; document.body.classList.add('es-resultat');
+    $('es-autre').onclick = effacer;
+    carte.querySelectorAll('.es-act').forEach(b => b.onclick = () => aller(b.dataset.m, code, !!b.dataset.r));
+  };
+  $('es-ok').onclick = () => { dernier = ''; esScan($('es-code').value); };
+  $('es-code').onkeydown = e => { if (e.key === 'Enter') $('es-ok').click(); };
+  $('es-photo').onclick = () => { effacer(); switchTab('ajout'); ouvrirReco('ajout'); };
+  let avant = false;
+  new MutationObserver(() => {
+    const menu = document.body.classList.contains('es-menu');
+    if (menu === avant) return;
+    avant = menu; effacer(); if (menu) compter();
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // boutons du lecteur en français
+  const FR = { 'Request Camera Permissions': 'Activer la caméra', 'Requesting camera permissions...': 'Demande d’accès à la caméra…', 'Scan an Image File': 'Lire une image', 'Scan using camera directly': 'Utiliser la caméra', 'Start Scanning': 'Démarrer le scan', 'Stop Scanning': 'Arrêter le scan', 'Choose Image': 'Choisir une image' };
+  const traduire = () => $('reader').querySelectorAll('button, a, span').forEach(x => { if (!x.children.length && FR[x.textContent.trim()]) x.textContent = FR[x.textContent.trim()]; });
+  new MutationObserver(traduire).observe($('reader'), { childList: true, subtree: true, characterData: true });
+  traduire();
 })();
 </script>
 </body>
